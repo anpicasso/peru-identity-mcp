@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -102,12 +105,27 @@ test("credentials are required; actual stdio process initializes and lists tools
   for (const key of [undefined, "", "Bearer secret", " secret", "secret\n", "secret\r\ninjected: value"]) {
     assert.throws(() => createServer(key), /FACTILIZA_API_KEY/);
   }
-  const env = { ...process.env };
+  const home = mkdtempSync(join(tmpdir(), "factiliza-test-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
   delete env.FACTILIZA_API_KEY;
   const missing = spawnSync(process.execPath, ["server.js"], { env, encoding: "utf8", timeout: 5000 });
   assert.equal(missing.status, 1);
   assert.equal(missing.stdout, "");
   assert.match(missing.stderr, /FACTILIZA_API_KEY/);
+  const directory = join(home, ".config/factiliza-query-mcp");
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  writeFileSync(join(directory, "credentials.env"), `FACTILIZA_API_KEY=${token}\n`, { mode: 0o600 });
+  const invalidOverride = spawnSync(process.execPath, ["server.js"], {
+    env: { ...env, FACTILIZA_API_KEY: "" }, encoding: "utf8", timeout: 5000,
+  });
+  assert.equal(invalidOverride.status, 1, "An explicitly invalid env key must not fall back to the file");
+  const fileClient = new Client({ name: "file-credential-test", version: "1.0.0" });
+  t.after(() => fileClient.close());
+  await fileClient.connect(new StdioClientTransport({
+    command: process.execPath, args: ["server.js"], env, stderr: "pipe",
+  }));
+  assert.equal((await fileClient.listTools()).tools.length, 5);
   const client = new Client({ name: "stdio-test", version: "1.0.0" });
   t.after(() => client.close());
   await client.connect(new StdioClientTransport({

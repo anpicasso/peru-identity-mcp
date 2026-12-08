@@ -1,6 +1,6 @@
 {
   "name": "factiliza-query-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Minimal read-only MCP server for Factiliza's Peruvian identity and business queries.",
   "type": "module",
   "bin": { "factiliza-query-mcp": "server.js" },

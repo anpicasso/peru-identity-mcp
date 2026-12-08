@@ -31,25 +31,33 @@ export FACTILIZA_API_KEY
 
 Launch your MCP client from that shell. A GUI or background service may not inherit the shell environment: inject the variable through that client's private environment or secret-management mechanism instead. Never put a real token in a prompt, command argument, shared MCP configuration, or repository.
 
-For local testing, an alternative is a private environment file **outside the repository**, such as `~/.config/factiliza-query-mcp/credentials.env`:
+For any local MCP client, the simplest alternative is this private environment file **outside the repository**: `~/.config/factiliza-query-mcp/credentials.env`:
 
 ```dotenv
 FACTILIZA_API_KEY=replace-with-your-bare-token
 ```
 
-Create its parent directory with mode `700` and the file with mode `600` before entering the key. The server does not automatically read `.env` files; Node's `--env-file` option can load this file when running a local checkout.
+Create its parent directory with mode `700` and the file with mode `600` before entering the key. If `FACTILIZA_API_KEY` is absent from the process environment, the server automatically reads that key from `~/.config/factiliza-query-mcp/credentials.env`. An explicitly set environment value takes precedence, even if invalid. No working-directory `.env` is loaded; the private file is parsed as data, not executed, and other variables in it are ignored.
 
 ## Run with npx
 
 ```bash
-npx -y --package=https://github.com/anpicasso/factiliza-query-mcp/archive/refs/tags/v0.1.0.tar.gz factiliza-query-mcp
+npx -y https://github.com/anpicasso/factiliza-query-mcp/archive/v0.1.1.tar.gz
 ```
 
 This installs the tagged GitHub source through npm; **an npm registry publication is not required**. The process speaks MCP over stdio, so waiting silently for a client is normal. Do not type natural-language requests directly into its stdin. The first installation requires network access. Review the repository before running downloaded code.
 
 ## Hermes Agent
 
-Merge this entry into `~/.hermes/config.yaml` (or your active profile's configuration):
+With the private credentials file above, install using `npx` directly from PATH:
+
+```bash
+hermes mcp add peru-identity -- npx -y https://github.com/anpicasso/factiliza-query-mcp/archive/v0.1.1.tar.gz
+```
+
+Accept enabling the five tools, then run `/reload mcp` in Hermes. `hermes mcp test peru-identity` checks discovery. If your npm policy blocks remote tarballs, use the scoped `--allow-remote=root` option described under troubleshooting.
+
+Alternatively, to forward a key from Hermes's own environment, merge this entry into `~/.hermes/config.yaml` (or your active profile's configuration):
 
 ```yaml
 mcp_servers:
@@ -57,7 +65,7 @@ mcp_servers:
     command: npx
     args:
       - "-y"
-      - "--package=https://github.com/anpicasso/factiliza-query-mcp/archive/refs/tags/v0.1.0.tar.gz"
+      - "--package=https://github.com/anpicasso/factiliza-query-mcp/archive/refs/tags/v0.1.1.tar.gz"
       - "factiliza-query-mcp"
     env:
       FACTILIZA_API_KEY: "${FACTILIZA_API_KEY}"
@@ -74,7 +82,7 @@ Add this to `~/.codex/config.toml`:
 ```toml
 [mcp_servers.factiliza-query]
 command = "npx"
-args = ["-y", "--package=https://github.com/anpicasso/factiliza-query-mcp/archive/refs/tags/v0.1.0.tar.gz", "factiliza-query-mcp"]
+args = ["-y", "--package=https://github.com/anpicasso/factiliza-query-mcp/archive/refs/tags/v0.1.1.tar.gz", "factiliza-query-mcp"]
 env_vars = ["FACTILIZA_API_KEY"]
 ```
 
@@ -87,7 +95,7 @@ Official reference: [Codex MCP](https://developers.openai.com/codex/mcp).
 Register a user-scoped server with a literal environment-variable reference (the single quotes prevent your shell from expanding it into the stored configuration):
 
 ```bash
-claude mcp add-json --scope user factiliza-query '{"type":"stdio","command":"npx","args":["-y","--package=https://github.com/anpicasso/factiliza-query-mcp/archive/refs/tags/v0.1.0.tar.gz","factiliza-query-mcp"],"env":{"FACTILIZA_API_KEY":"${FACTILIZA_API_KEY}"}}'
+claude mcp add-json --scope user factiliza-query '{"type":"stdio","command":"npx","args":["-y","--package=https://github.com/anpicasso/factiliza-query-mcp/archive/refs/tags/v0.1.1.tar.gz","factiliza-query-mcp"],"env":{"FACTILIZA_API_KEY":"${FACTILIZA_API_KEY}"}}'
 ```
 
 Start Claude Code with `FACTILIZA_API_KEY` exported, then use `/mcp` to check the server. `claude mcp get factiliza-query` inspects its registration. The stored configuration contains a variable reference, not the secret itself.
@@ -96,7 +104,7 @@ Official reference: [Claude Code MCP](https://code.claude.com/docs/en/mcp).
 
 ## Security and privacy
 
-- **Local stdio only.** There is no HTTP listener or remote MCP endpoint. Local stdio credentials come from the process environment; no OAuth server is needed. Factiliza's bearer token authenticates the outbound provider request, not an MCP client. A remote deployment would require a separate MCP authorization design; do not expose this process directly over a network.
+- **Local stdio only.** There is no HTTP listener or remote MCP endpoint. Local stdio credentials come from the process environment or the private credentials file; no OAuth server is needed. Factiliza's bearer token authenticates the outbound provider request, not an MCP client. A remote deployment would require a separate MCP authorization design; do not expose this process directly over a network.
 - **One fixed destination:** `https://api.factiliza.com/v1`. Only the five hard-coded GET routes are available. The API key is sent in the `Authorization: Bearer ...` header, never in URLs or tool arguments. Redirects are rejected.
 - Requests time out after 20 seconds and honor client cancellation. No automatic retries: even read-only queries may consume paid quota. Rate limits, plan restrictions, and availability remain the provider's responsibility.
 - No database, response cache, telemetry, or request/response logging. Errors do not forward upstream bodies or exception messages. Exact token values reflected in successful responses are redacted.

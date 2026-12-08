@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { parseEnv } from "node:util";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -19,7 +22,7 @@ export function createServer(apiKey, request = fetch) {
   if (typeof apiKey !== "string" || !/^[A-Za-z0-9._~+/-]+=*$/.test(apiKey)) {
     throw new Error("Set FACTILIZA_API_KEY to a valid bare bearer token (without the Bearer prefix).");
   }
-  const server = new McpServer({ name: "factiliza-query-mcp", version: "0.1.0" });
+  const server = new McpServer({ name: "factiliza-query-mcp", version: "0.1.1" });
   for (const [name, description, field, length, path] of definitions) {
     // ponytail: the provider does not specify a CEE length; cap digits at 20 without padding.
     const pattern = length ? new RegExp(`^[0-9]{${length}}$`) : /^[0-9]{1,20}$/;
@@ -70,10 +73,14 @@ export function createServer(apiKey, request = fetch) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
-    const server = createServer(process.env.FACTILIZA_API_KEY);
+    // ponytail: one private file fallback; parse only the key, never execute or import its environment.
+    const apiKey = process.env.FACTILIZA_API_KEY ?? parseEnv(
+      readFileSync(join(homedir(), ".config/factiliza-query-mcp/credentials.env"), "utf8"),
+    ).FACTILIZA_API_KEY;
+    const server = createServer(apiKey);
     await server.connect(new StdioServerTransport());
   } catch {
-    console.error("Unable to start factiliza-query-mcp. Set FACTILIZA_API_KEY to a valid bare bearer token.");
+    console.error("Unable to start factiliza-query-mcp. Set FACTILIZA_API_KEY in the environment or ~/.config/factiliza-query-mcp/credentials.env to a valid bare bearer token.");
     process.exitCode = 1;
   }
 }
