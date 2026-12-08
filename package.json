@@ -1,7 +1,7 @@
 {
   "name": "factiliza-query-mcp",
   "version": "0.2.0",
-  "description": "Minimal read-only MCP server for Factiliza's Peruvian identity, business, vehicle, SOAT, and driver queries.",
+  "description": "Read-only MCP server for identity and related records in Peru. Currently powered by Factiliza.",
   "type": "module",
   "bin": { "factiliza-query-mcp": "server.js" },
   "files": ["server.js", "README.md", "LICENSE"],
@@ -9,8 +9,8 @@
   "engines": { "node": ">=22" },
   "license": "MIT",
   "author": "Angello Picasso",
-  "repository": { "type": "git", "url": "git+https://github.com/anpicasso/factiliza-query-mcp.git" },
-  "homepage": "https://github.com/anpicasso/factiliza-query-mcp#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/anpicasso/peru-identity-mcp.git" },
+  "homepage": "https://github.com/anpicasso/peru-identity-mcp#readme",
   "keywords": ["mcp", "factiliza", "peru", "dni", "ruc"],
   "dependencies": { "@modelcontextprotocol/sdk": "1.32.2", "zod": "4.6.7" }
 }

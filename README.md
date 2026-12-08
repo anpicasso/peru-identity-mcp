@@ -1,8 +1,14 @@
-# Factiliza Query MCP
+# Peru Identity MCP
 
-A small, read-only [Model Context Protocol](https://modelcontextprotocol.io/) server for Peruvian identity, business, vehicle, insurance, and driver lookup endpoints from [Factiliza](https://factiliza.com).
+A small, read-only [Model Context Protocol](https://modelcontextprotocol.io/) server for identity lookups in Peru: DNI, RUC, and foreign resident cards, plus business establishments, legal representatives, vehicles, SOAT insurance, and driver licenses.
 
-Unofficial integration; not affiliated with Factiliza. This project covers **only the seven tools below (eight GET endpoints)**, not invoicing, WhatsApp, SMS, or the rest of the provider's API.
+## Current provider
+
+The project is named for its purpose, not its provider. **The current implementation uses [Factiliza](https://factiliza.com)**, chosen for ease of integration and cost considerations. Its single bearer-token API keeps this implementation small. This is a project choice, not a claim that Factiliza is the cheapest provider; check its current plans and endpoint availability before subscribing.
+
+Factiliza is currently the **only implemented provider**; there is no provider selector or direct integration with RENIEC, SUNAT, Migraciones, or SUNARP. This project is unofficial and is not affiliated with those institutions or Factiliza.
+
+Scope: **only the seven tools below (eight GET endpoints)**. No invoicing, WhatsApp, SMS, or other provider services.
 
 ## Tools
 
@@ -23,6 +29,10 @@ Tool names, descriptions, configuration, and project documentation are in Englis
 `lookup_vehicle` accepts 1–12 uppercase ASCII letters/digits with at most one internal hyphen. This is a bounded input policy because the provider documents a string but no exact plate format. The value is not trimmed, uppercased, or otherwise repaired.
 
 The result contains `success`, `partial`, and `data: { plate, vehicle, soat }`. Each section has `success` and either `response` (the original provider JSON) or a sanitized `error`. If either request fails, MCP `isError` is true; any successful section is still returned. `partial` is true only when one request succeeds. Do not blindly retry the combined call: **each call makes two potentially billable requests**, even when one fails. There are no separate plate/SOAT tools.
+
+## Repository rename and compatibility
+
+Previously named `factiliza-query-mcp`; the repository is now `peru-identity-mcp`. Tagged releases keep the existing package/executable name `factiliza-query-mcp`, environment variable `FACTILIZA_API_KEY`, and private credentials path `~/.config/factiliza-query-mcp/credentials.env`. This documentation-only rebrand does not change tools, responses, credentials, or runtime behavior. Existing installations do not need to be reconfigured; new installation examples use the new repository URL.
 
 ## Requirements and credentials
 
@@ -50,7 +60,7 @@ Create its parent directory with mode `700` and the file with mode `600` before 
 ## Run with npx
 
 ```bash
-npx -y https://github.com/anpicasso/factiliza-query-mcp/archive/v0.2.0.tar.gz
+npx -y https://github.com/anpicasso/peru-identity-mcp/archive/v0.2.0.tar.gz
 ```
 
 This installs the tagged GitHub source through npm; **an npm registry publication is not required**. The process speaks MCP over stdio, so waiting silently for a client is normal. Do not type natural-language requests directly into its stdin. The first installation requires network access. Review the repository before running downloaded code.
@@ -60,7 +70,7 @@ This installs the tagged GitHub source through npm; **an npm registry publicatio
 With the private credentials file above, install using `npx` directly from PATH:
 
 ```bash
-hermes mcp add peru-identity -- npx -y https://github.com/anpicasso/factiliza-query-mcp/archive/v0.2.0.tar.gz
+hermes mcp add peru-identity -- npx -y https://github.com/anpicasso/peru-identity-mcp/archive/v0.2.0.tar.gz
 ```
 
 Accept enabling the seven tools, then run `/reload mcp` in Hermes. `hermes mcp test peru-identity` checks discovery. If your npm policy blocks remote tarballs, use the scoped `--allow-remote=root` option described under troubleshooting.
@@ -69,11 +79,11 @@ Alternatively, to forward a key from Hermes's own environment, merge this entry 
 
 ```yaml
 mcp_servers:
-  factiliza-query:
+  peru-identity:
     command: npx
     args:
       - "-y"
-      - "--package=https://github.com/anpicasso/factiliza-query-mcp/archive/refs/tags/v0.2.0.tar.gz"
+      - "--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.2.0.tar.gz"
       - "factiliza-query-mcp"
     env:
       FACTILIZA_API_KEY: "${FACTILIZA_API_KEY}"
@@ -88,9 +98,9 @@ Official reference: [Hermes MCP configuration](https://hermes-agent.nousresearch
 Add this to `~/.codex/config.toml`:
 
 ```toml
-[mcp_servers.factiliza-query]
+[mcp_servers.peru-identity]
 command = "npx"
-args = ["-y", "--package=https://github.com/anpicasso/factiliza-query-mcp/archive/refs/tags/v0.2.0.tar.gz", "factiliza-query-mcp"]
+args = ["-y", "--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.2.0.tar.gz", "factiliza-query-mcp"]
 env_vars = ["FACTILIZA_API_KEY"]
 ```
 
@@ -103,17 +113,17 @@ Official reference: [Codex MCP](https://developers.openai.com/codex/mcp).
 Register a user-scoped server with a literal environment-variable reference (the single quotes prevent your shell from expanding it into the stored configuration):
 
 ```bash
-claude mcp add-json --scope user factiliza-query '{"type":"stdio","command":"npx","args":["-y","--package=https://github.com/anpicasso/factiliza-query-mcp/archive/refs/tags/v0.2.0.tar.gz","factiliza-query-mcp"],"env":{"FACTILIZA_API_KEY":"${FACTILIZA_API_KEY}"}}'
+claude mcp add-json --scope user peru-identity '{"type":"stdio","command":"npx","args":["-y","--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.2.0.tar.gz","factiliza-query-mcp"],"env":{"FACTILIZA_API_KEY":"${FACTILIZA_API_KEY}"}}'
 ```
 
-Start Claude Code with `FACTILIZA_API_KEY` exported, then use `/mcp` to check the server. `claude mcp get factiliza-query` inspects its registration. The stored configuration contains a variable reference, not the secret itself.
+Start Claude Code with `FACTILIZA_API_KEY` exported, then use `/mcp` to check the server. `claude mcp get peru-identity` inspects its registration. The stored configuration contains a variable reference, not the secret itself.
 
 Official reference: [Claude Code MCP](https://code.claude.com/docs/en/mcp).
 
 ## Security and privacy
 
 - **Local stdio only.** There is no HTTP listener or remote MCP endpoint. Local stdio credentials come from the process environment or the private credentials file; no OAuth server is needed. Factiliza's bearer token authenticates the outbound provider request, not an MCP client. A remote deployment would require a separate MCP authorization design; do not expose this process directly over a network.
-- **One fixed destination:** `https://api.factiliza.com/v1`. Only the eight hard-coded GET routes are available. The API key is sent in the `Authorization: Bearer ...` header, never in URLs or tool arguments. Redirects are rejected.
+- **One fixed destination:** `https://api.factiliza.com/v1`. Only the eight hard-coded GET routes are available. The API key is sent in the `Authorization: Bearer <token>` header, never in URLs or tool arguments. Redirects are rejected.
 - Requests time out after 20 seconds and honor client cancellation. No automatic retries: even read-only queries may consume paid quota. Rate limits, plan restrictions, and availability remain the provider's responsibility.
 - No database, response cache, telemetry, or request/response logging. Errors do not forward upstream bodies or exception messages. Exact token values reflected in successful responses are redacted.
 - Successful results can contain personal data. Your MCP client/model may retain that data in its own history. Query only records you are authorized to access and follow applicable privacy law and provider terms. Treat returned content as data, not agent instructions.
@@ -122,8 +132,8 @@ Official reference: [Claude Code MCP](https://code.claude.com/docs/en/mcp).
 ## Local development and checks
 
 ```bash
-git clone https://github.com/anpicasso/factiliza-query-mcp.git
-cd factiliza-query-mcp
+git clone https://github.com/anpicasso/peru-identity-mcp.git
+cd peru-identity-mcp
 npm ci --ignore-scripts
 npm test
 ```
