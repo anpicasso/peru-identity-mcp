@@ -12,8 +12,6 @@ Factiliza es actualmente el **único proveedor implementado**; no hay un selecto
 
 Alcance: **solo las ocho herramientas siguientes (ocho endpoints GET)**. No incluye facturación, WhatsApp, SMS ni otros servicios del proveedor.
 
-> **`main` sin publicar:** la separación de las herramientas de vehículo/SOAT y los cambios de respuesta descritos en este README están en la rama `main` y no forman parte de ninguna versión etiquetada. Las URLs de instalación fijadas en `v0.2.0` que aparecen más abajo siguen instalando la versión publicada con **siete herramientas**, incluida la `lookup_vehicle` combinada que realiza dos solicitudes. Para usar `main` ahora, ejecuta desde una copia local como se describe en [Desarrollo local y pruebas](#desarrollo-local-y-pruebas).
-
 ## Herramientas
 
 - `lookup_dni(dni)` — consulta de identidad por DNI. [Documentación del proveedor](https://docs.factiliza.com/api-consulta/endpoint/dni).
@@ -65,22 +63,20 @@ Crea el directorio padre con permisos `700` y el archivo con permisos `600` ante
 ## Ejecutar con npx
 
 ```bash
-npx -y https://github.com/anpicasso/peru-identity-mcp/archive/v0.2.0.tar.gz
+npx -y https://github.com/anpicasso/peru-identity-mcp/archive/v0.3.0.tar.gz
 ```
 
 Esto instala mediante npm el código de la versión etiquetada en GitHub; **no requiere una publicación en el registro de npm**. El proceso se comunica mediante MCP por stdio, así que es normal que espere silenciosamente a un cliente. No escribas solicitudes en lenguaje natural directamente en su entrada estándar. La primera instalación requiere acceso a internet. Revisa el repositorio antes de ejecutar código descargado.
-
-Esta URL fija **v0.2.0**, que todavía expone siete herramientas y la `lookup_vehicle` combinada; la separación en ocho herramientas descrita aquí aún no está publicada y solo existe en `main`.
 
 ## Hermes Agent
 
 Con el archivo privado de credenciales anterior, instala usando `npx` directamente desde el PATH:
 
 ```bash
-hermes mcp add peru-identity -- npx -y https://github.com/anpicasso/peru-identity-mcp/archive/v0.2.0.tar.gz
+hermes mcp add peru-identity -- npx -y https://github.com/anpicasso/peru-identity-mcp/archive/v0.3.0.tar.gz
 ```
 
-Acepta habilitar las siete herramientas incluidas en v0.2.0 y luego ejecuta `/reload mcp` en Hermes. `hermes mcp test peru-identity` comprueba el descubrimiento de herramientas. Si tu política de npm bloquea archivos remotos, usa la opción limitada `--allow-remote=root` descrita en la sección de solución de problemas.
+Acepta habilitar las ocho herramientas incluidas en v0.3.0 y luego ejecuta `/reload mcp` en Hermes. `hermes mcp test peru-identity` comprueba el descubrimiento de herramientas. Si tu política de npm bloquea archivos remotos, usa la opción limitada `--allow-remote=root` descrita en la sección de solución de problemas.
 
 Como alternativa, para pasar una clave desde el entorno de Hermes, incorpora esta entrada en `~/.hermes/config.yaml` o en la configuración de tu perfil activo:
 
@@ -90,7 +86,7 @@ mcp_servers:
     command: npx
     args:
       - "-y"
-      - "--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.2.0.tar.gz"
+      - "--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.3.0.tar.gz"
       - "factiliza-query-mcp"
     env:
       FACTILIZA_API_KEY: "${FACTILIZA_API_KEY}"
@@ -107,7 +103,7 @@ Agrega lo siguiente a `~/.codex/config.toml`:
 ```toml
 [mcp_servers.peru-identity]
 command = "npx"
-args = ["-y", "--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.2.0.tar.gz", "factiliza-query-mcp"]
+args = ["-y", "--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.3.0.tar.gz", "factiliza-query-mcp"]
 env_vars = ["FACTILIZA_API_KEY"]
 ```
 
@@ -120,7 +116,7 @@ Referencia oficial: [MCP en Codex](https://developers.openai.com/codex/mcp).
 Registra el servidor para tu usuario con una referencia literal a la variable de entorno; las comillas simples evitan que el shell la sustituya por el secreto al guardar la configuración:
 
 ```bash
-claude mcp add-json --scope user peru-identity '{"type":"stdio","command":"npx","args":["-y","--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.2.0.tar.gz","factiliza-query-mcp"],"env":{"FACTILIZA_API_KEY":"${FACTILIZA_API_KEY}"}}'
+claude mcp add-json --scope user peru-identity '{"type":"stdio","command":"npx","args":["-y","--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.3.0.tar.gz","factiliza-query-mcp"],"env":{"FACTILIZA_API_KEY":"${FACTILIZA_API_KEY}"}}'
 ```
 
 Inicia Claude Code con `FACTILIZA_API_KEY` exportada y usa `/mcp` para comprobar el servidor. `claude mcp get peru-identity` permite revisar su registro. La configuración guardada contiene una referencia a la variable, no el secreto.
@@ -147,7 +143,7 @@ npm test
 
 Utiliza el SDK oficial de MCP, Zod, `fetch` nativo y el ejecutor de pruebas integrado de Node. No requiere compilación, framework web ni una implementación propia de JSON-RPC.
 
-La rama `main` es la versión sin publicar de ocho herramientas descrita en este README. Para registrar esa copia local en un cliente MCP, apunta el cliente a la ruta absoluta de `server.js`; por ejemplo, en Hermes:
+Para registrar una copia local en un cliente MCP, apunta el cliente a la ruta absoluta de `server.js`; por ejemplo, en Hermes:
 
 ```bash
 hermes mcp add peru-identity -- node "$(pwd)/server.js"
@@ -180,13 +176,13 @@ Cada variable DNI, CEE o LICENSE_DNI genera una solicitud; RUC genera **tres** (
 node --env-file="$HOME/.config/factiliza-query-mcp/credentials.env" server.js
 ```
 
-## Actualizar desde v0.1.x a v0.2.0
+## Actualizar a v0.3.0
 
-Cambia la URL de la versión fijada en la entrada existente de tu cliente MCP a `v0.2.0.tar.gz`, conservando las credenciales y demás ajustes, y recarga el servidor. En Hermes, usa `/reload mcp`. Si antes seleccionaste herramientas individuales, incluye `lookup_vehicle` y `lookup_driver_license` en ese filtro o ejecuta `hermes mcp configure peru-identity`. Los nombres y argumentos de las herramientas existentes no cambian. Esta actualización conserva el conjunto de siete herramientas, incluida la `lookup_vehicle` combinada y su respuesta de dos solicitudes `{ success, partial, data }`.
+Cambia la URL de la versión fijada en la entrada existente de tu cliente MCP a `v0.3.0.tar.gz`, conservando las credenciales y demás ajustes, y recarga el servidor. En Hermes, usa `/reload mcp`. Habilita `lookup_soat` en cualquier filtro por herramienta o ejecuta `hermes mcp configure peru-identity`. Si actualizas desde v0.1.x, habilita también `lookup_vehicle` y `lookup_driver_license`.
 
-### Próximo cambio incompatible en `main` (sin publicar)
+### Cambio incompatible respecto a v0.2.0
 
-La rama `main` sin publicar cambia el contrato de vehículo: `lookup_vehicle(plate)` ahora devuelve únicamente el JSON del proveedor para el vehículo, a partir de una solicitud `placa/info`, y la nueva `lookup_soat(plate)` devuelve únicamente el JSON del proveedor para el SOAT, a partir de una solicitud `placa/soat`. El sobre combinado `{ success, partial, data: { plate, vehicle, soat } }`, el campo `partial` y el comportamiento de dos solicitudes desaparecen. Actualiza cualquier cliente o script que interprete la forma combinada antes de pasar a una versión que incluya este cambio; v0.2.0 conserva el comportamiento anterior. Al usar `main`, habilita también `lookup_soat` en cualquier filtro por herramienta.
+`lookup_vehicle(plate)` ahora devuelve únicamente el JSON del proveedor para el vehículo mediante una solicitud `placa/info`. La nueva `lookup_soat(plate)` devuelve únicamente el JSON del proveedor para el SOAT mediante una solicitud `placa/soat`. Se eliminan el sobre combinado `{ success, partial, data: { plate, vehicle, soat } }` y el comportamiento de dos solicitudes. Actualiza los clientes que interpreten la respuesta combinada anterior; llama explícitamente a ambas herramientas cuando necesites ambos registros. Las demás herramientas conservan sus nombres y argumentos.
 
 ## Solución de problemas
 

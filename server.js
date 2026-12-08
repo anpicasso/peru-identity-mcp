@@ -24,7 +24,7 @@ export function createServer(apiKey, request = fetch) {
   if (typeof apiKey !== "string" || !/^[A-Za-z0-9._~+/-]+=*$/.test(apiKey)) {
     throw new Error("Set FACTILIZA_API_KEY to a valid bare bearer token (without the Bearer prefix).");
   }
-  const server = new McpServer({ name: "factiliza-query-mcp", version: "0.2.0" });
+  const server = new McpServer({ name: "factiliza-query-mcp", version: "0.3.0" });
   const result = (data) => {
     // Preserve upstream fields; never return a reflected credential, even on success.
     const text = JSON.stringify(data).replaceAll(apiKey, "[REDACTED]");
