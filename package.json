@@ -4,7 +4,7 @@
   "description": "Read-only MCP server for identity and related records in Peru. Currently powered by Factiliza.",
   "type": "module",
   "bin": { "factiliza-query-mcp": "server.js" },
-  "files": ["server.js", "README.md", "LICENSE"],
+  "files": ["server.js", "README.md", "README.es.md", "LICENSE"],
   "scripts": { "start": "node server.js", "test": "node --test" },
   "engines": { "node": ">=22" },
   "license": "MIT",

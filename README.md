@@ -1,3 +1,5 @@
+[![English — selected](https://img.shields.io/badge/English-2563eb?style=for-the-badge)](README.md) [![Español](https://img.shields.io/badge/Espa%C3%B1ol-555555?style=for-the-badge)](README.es.md)
+
 # Peru Identity MCP
 
 A small, read-only [Model Context Protocol](https://modelcontextprotocol.io/) server for identity lookups in Peru: DNI, RUC, and foreign resident cards, plus business establishments, legal representatives, vehicles, SOAT insurance, and driver licenses.
@@ -22,7 +24,7 @@ Scope: **only the seven tools below (eight GET endpoints)**. No invoicing, Whats
 
 Pass document numbers as **strings**, preserving leading zeros: DNI requires 8 ASCII digits; RUC requires 11. Factiliza does not document a CEE length constraint; this server accepts 1–20 ASCII digits as a bounded input policy, not a claim about valid card lengths. It never trims, pads, or silently repairs identifiers. Format checks do not establish that a document exists.
 
-Tool names, descriptions, configuration, and project documentation are in English. Successful responses preserve Factiliza's original JSON field names and values (including Spanish fields), exposed as both MCP structured content and JSON text. Provider errors become MCP tool errors without exposing raw error bodies.
+Tool names, descriptions, and configuration are in English. Project documentation is available in English and [Spanish](README.es.md). Successful responses preserve Factiliza's original JSON field names and values (including Spanish fields), exposed as both MCP structured content and JSON text. Provider errors become MCP tool errors without exposing raw error bodies.
 
 ### Combined vehicle result
 
