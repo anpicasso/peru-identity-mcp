@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { spawnSync } from "node:child_process";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { createServer } from "./server.js";
+
+// Synthetic fixtures only: these checks do not contact Factiliza or use personal data.
+const token = "synthetic-test-token";
+const cases = [
+  ["lookup_dni", "dni", "00000001", "dni/info"],
+  ["lookup_ruc", "ruc", "20000000001", "ruc/info"],
+  ["lookup_ruc_establishments", "ruc", "20000000001", "ruc/anexo"],
+  ["lookup_ruc_representatives", "ruc", "20000000001", "ruc/representante"],
+  ["lookup_foreigner_card", "cee", "000000001", "cee/info"],
+];
+
+async function connect(t, request) {
+  const server = createServer(token, request);
+  const client = new Client({ name: "test-client", version: "1.0.0" });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  t.after(async () => { await client.close(); await server.close(); });
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  return client;
+}
+
+test("all five tools: discovery, bearer header, exact routes, and JSON results", async (t) => {
+  const calls = [];
+  const body = { status: 200, success: true, data: { synthetic: true } };
+  const client = await connect(t, async (url, options) => {
+    calls.push(url);
+    assert.equal(options.method, "GET");
+    assert.equal(options.headers.Authorization, `Bearer ${token}`);
+    assert.equal(options.headers.Accept, "application/json");
+    assert.equal(options.redirect, "error");
+    assert.ok(options.signal instanceof AbortSignal);
+    return Response.json(body);
+  });
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), cases.map(([name]) => name).sort());
+  for (const tool of tools) {
+    assert.equal(tool.annotations.readOnlyHint, true);
+    assert.equal(tool.annotations.destructiveHint, false);
+    assert.equal(tool.inputSchema.additionalProperties, false);
+    assert.equal(JSON.stringify(tool).includes(token), false);
+  }
+  for (const [name, field, number, path] of cases) {
+    const result = await client.callTool({ name, arguments: { [field]: number } });
+    assert.ok(!result.isError);
+    assert.deepEqual(result.structuredContent, body);
+    assert.deepEqual(JSON.parse(result.content[0].text), body);
+    assert.equal(calls.at(-1), `https://api.factiliza.com/v1/${path}/${number}`);
+  }
+  assert.equal(calls.length, 5);
+});
+
+test("invalid input is rejected before any request, without normalization", async (t) => {
+  let calls = 0;
+  const client = await connect(t, async () => { calls++; throw new Error("must not run"); });
+  for (const [name, field, number] of cases) {
+    for (const invalid of ["", " 12345678", "12345678 ", "../secret", "１２３４５６７８", 12345678, "1".repeat(21)]) {
+      const result = await client.callTool({ name, arguments: { [field]: invalid } });
+      assert.equal(result.isError, true);
+    }
+    assert.equal((await client.callTool({ name, arguments: { [field]: number, apiKey: token } })).isError, true);
+    assert.equal((await client.callTool({ name, arguments: {} })).isError, true);
+  }
+  assert.equal(calls, 0);
+});
+
+test("HTTP, API, timeout, redirect, and malformed-body errors are safe and never retried", async (t) => {
+  let calls = 0;
+  let respond;
+  const client = await connect(t, async () => { calls++; return respond(); });
+  const failures = [
+    ...[400, 401, 403, 404, 429, 500, 302].map((status) => () => new Response(token, { status })),
+    () => Response.json({ success: false, message: token }),
+    () => Response.json({ status: 400, message: token }),
+    () => new Response(`not JSON ${token}`),
+    () => Response.json(null),
+    () => Response.json([]),
+    () => { throw new DOMException(token, "TimeoutError"); },
+    () => { throw new Error(`redirect blocked ${token}`); },
+  ];
+  for (const next of failures) {
+    respond = next;
+    const before = calls;
+    const result = await client.callTool({ name: "lookup_dni", arguments: { dni: "00000001" } });
+    assert.equal(result.isError, true);
+    assert.equal(JSON.stringify(result).includes(token), false);
+    assert.equal(calls, before + 1);
+  }
+  respond = () => Response.json({ status: 200, data: { reflected: token } });
+  const result = await client.callTool({ name: "lookup_dni", arguments: { dni: "00000001" } });
+  assert.equal(result.structuredContent.data.reflected, "[REDACTED]");
+  assert.equal(JSON.stringify(result).includes(token), false);
+});
+
+test("credentials are required; actual stdio process initializes and lists tools", async (t) => {
+  for (const key of [undefined, "", "Bearer secret", " secret", "secret\n", "secret\r\ninjected: value"]) {
+    assert.throws(() => createServer(key), /FACTILIZA_API_KEY/);
+  }
+  const env = { ...process.env };
+  delete env.FACTILIZA_API_KEY;
+  const missing = spawnSync(process.execPath, ["server.js"], { env, encoding: "utf8", timeout: 5000 });
+  assert.equal(missing.status, 1);
+  assert.equal(missing.stdout, "");
+  assert.match(missing.stderr, /FACTILIZA_API_KEY/);
+  const client = new Client({ name: "stdio-test", version: "1.0.0" });
+  t.after(() => client.close());
+  await client.connect(new StdioClientTransport({
+    command: process.execPath, args: ["server.js"], env: { FACTILIZA_API_KEY: token }, stderr: "pipe",
+  }));
+  assert.equal((await client.listTools()).tools.length, 5);
+});

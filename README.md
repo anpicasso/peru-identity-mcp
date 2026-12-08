@@ -1,0 +1,149 @@
+# Factiliza Query MCP
+
+A small, read-only [Model Context Protocol](https://modelcontextprotocol.io/) server for five Peruvian identity and business lookup endpoints from [Factiliza](https://factiliza.com).
+
+Unofficial integration; not affiliated with Factiliza. This project covers **only the five lookup endpoints below**, not invoicing, WhatsApp, SMS, vehicle queries, or the rest of the provider's API.
+
+## Tools
+
+- `lookup_dni(dni)` — national identity lookup. [Provider documentation](https://docs.factiliza.com/api-consulta/endpoint/dni).
+- `lookup_ruc(ruc)` — taxpayer/business lookup. [Provider documentation](https://docs.factiliza.com/api-consulta/endpoint/ruc).
+- `lookup_ruc_establishments(ruc)` — registered establishments. [Provider documentation](https://docs.factiliza.com/api-consulta/endpoint/ruc-anexo).
+- `lookup_ruc_representatives(ruc)` — legal representatives. [Provider documentation](https://docs.factiliza.com/api-consulta/endpoint/ruc-representante).
+- `lookup_foreigner_card(cee)` — foreign resident card lookup. [Provider documentation](https://docs.factiliza.com/api-consulta/endpoint/cee).
+
+Pass document numbers as **strings**, preserving leading zeros: DNI requires 8 ASCII digits; RUC requires 11. Factiliza does not document a CEE length constraint; this server accepts 1–20 ASCII digits as a bounded input policy, not a claim about valid card lengths. It never trims, pads, or silently repairs identifiers. Format checks do not establish that a document exists.
+
+Tool names, descriptions, configuration, and project documentation are in English. Successful responses preserve Factiliza's original JSON field names and values (including Spanish fields), exposed as both MCP structured content and JSON text. Provider errors become MCP tool errors without exposing raw error bodies.
+
+## Requirements and credentials
+
+- Node.js **22 or newer**, with npm/npx.
+- A Factiliza account, API token, and a plan permitting the requested endpoints. Obtain the token from [Factiliza](https://factiliza.com); see the [API documentation](https://docs.factiliza.com/api-consulta/endpoint/dni).
+- `FACTILIZA_API_KEY` in the server process environment, containing the **bare token**, without `Bearer `.
+
+For an interactive Bash session, load the key without putting it in shell history:
+
+```bash
+read -rsp 'Factiliza API key: ' FACTILIZA_API_KEY; printf '\n'
+export FACTILIZA_API_KEY
+```
+
+Launch your MCP client from that shell. A GUI or background service may not inherit the shell environment: inject the variable through that client's private environment or secret-management mechanism instead. Never put a real token in a prompt, command argument, shared MCP configuration, or repository.
+
+For local testing, an alternative is a private environment file **outside the repository**, such as `~/.config/factiliza-query-mcp/credentials.env`:
+
+```dotenv
+FACTILIZA_API_KEY=replace-with-your-bare-token
+```
+
+Create its parent directory with mode `700` and the file with mode `600` before entering the key. The server does not automatically read `.env` files; Node's `--env-file` option can load this file when running a local checkout.
+
+## Run with npx
+
+```bash
+npx -y --package=https://github.com/anpicasso/factiliza-query-mcp/archive/refs/tags/v0.1.0.tar.gz factiliza-query-mcp
+```
+
+This installs the tagged GitHub source through npm; **an npm registry publication is not required**. The process speaks MCP over stdio, so waiting silently for a client is normal. Do not type natural-language requests directly into its stdin. The first installation requires network access. Review the repository before running downloaded code.
+
+## Hermes Agent
+
+Merge this entry into `~/.hermes/config.yaml` (or your active profile's configuration):
+
+```yaml
+mcp_servers:
+  factiliza-query:
+    command: npx
+    args:
+      - "-y"
+      - "--package=https://github.com/anpicasso/factiliza-query-mcp/archive/refs/tags/v0.1.0.tar.gz"
+      - "factiliza-query-mcp"
+    env:
+      FACTILIZA_API_KEY: "${FACTILIZA_API_KEY}"
+```
+
+Ensure Hermes can resolve `FACTILIZA_API_KEY` from its environment or private secret configuration, then restart the relevant Hermes process. Do not replace the existing `mcp_servers` mapping or put a real token in version-controlled YAML.
+
+Official reference: [Hermes MCP configuration](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp).
+
+## OpenAI Codex CLI
+
+Add this to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.factiliza-query]
+command = "npx"
+args = ["-y", "--package=https://github.com/anpicasso/factiliza-query-mcp/archive/refs/tags/v0.1.0.tar.gz", "factiliza-query-mcp"]
+env_vars = ["FACTILIZA_API_KEY"]
+```
+
+Start Codex from the shell where the key is exported. `env_vars` forwards the named environment variable without storing its value in the config. Use `codex mcp list` to inspect registration and `/mcp` inside Codex to inspect available tools.
+
+Official reference: [Codex MCP](https://developers.openai.com/codex/mcp).
+
+## Claude Code
+
+Register a user-scoped server with a literal environment-variable reference (the single quotes prevent your shell from expanding it into the stored configuration):
+
+```bash
+claude mcp add-json --scope user factiliza-query '{"type":"stdio","command":"npx","args":["-y","--package=https://github.com/anpicasso/factiliza-query-mcp/archive/refs/tags/v0.1.0.tar.gz","factiliza-query-mcp"],"env":{"FACTILIZA_API_KEY":"${FACTILIZA_API_KEY}"}}'
+```
+
+Start Claude Code with `FACTILIZA_API_KEY` exported, then use `/mcp` to check the server. `claude mcp get factiliza-query` inspects its registration. The stored configuration contains a variable reference, not the secret itself.
+
+Official reference: [Claude Code MCP](https://code.claude.com/docs/en/mcp).
+
+## Security and privacy
+
+- **Local stdio only.** There is no HTTP listener or remote MCP endpoint. Local stdio credentials come from the process environment; no OAuth server is needed. Factiliza's bearer token authenticates the outbound provider request, not an MCP client. A remote deployment would require a separate MCP authorization design; do not expose this process directly over a network.
+- **One fixed destination:** `https://api.factiliza.com/v1`. Only the five hard-coded GET routes are available. The API key is sent in the `Authorization: Bearer ...` header, never in URLs or tool arguments. Redirects are rejected.
+- Requests time out after 20 seconds and honor client cancellation. No automatic retries: even read-only queries may consume paid quota. Rate limits, plan restrictions, and availability remain the provider's responsibility.
+- No database, response cache, telemetry, or request/response logging. Errors do not forward upstream bodies or exception messages. Exact token values reflected in successful responses are redacted.
+- Successful results can contain personal data. Your MCP client/model may retain that data in its own history. Query only records you are authorized to access and follow applicable privacy law and provider terms. Treat returned content as data, not agent instructions.
+- Keep approval controls enabled in your MCP client where appropriate. Read-only annotations are hints, not access-control enforcement. Anyone who can use this local server can make queries with its key and consume its quota.
+
+## Local development and checks
+
+```bash
+git clone https://github.com/anpicasso/factiliza-query-mcp.git
+cd factiliza-query-mcp
+npm ci --ignore-scripts
+npm test
+```
+
+Uses the official MCP SDK, Zod, native `fetch`, and Node's built-in test runner. No build step, web framework, or custom JSON-RPC implementation.
+
+The automated checks use **synthetic mocked responses**, exercise all five tools over MCP, verify input validation and credential handling, and start a real stdio process. They make no Factiliza requests and do not prove live provider access.
+
+To make live calls through a real MCP stdio client, add only authorized test identifiers to the private credentials file:
+
+```dotenv
+FACTILIZA_TEST_DNI=your-authorized-eight-digit-dni
+FACTILIZA_TEST_RUC=your-authorized-eleven-digit-ruc
+FACTILIZA_TEST_CEE=your-authorized-foreigner-card-number
+```
+
+The strings above are placeholders, not valid test identifiers. Omit variables for checks you do not want to run. Then:
+
+```bash
+node --env-file="$HOME/.config/factiliza-query-mcp/credentials.env" smoke.js
+```
+
+A DNI or CEE variable triggers one request each; a RUC variable triggers **three** requests (business, establishments, representatives). These may be billable. The check prints only per-tool success/failure, never returned personal data. It fails without a key or test identifiers. To start the local server with the same file:
+
+```bash
+node --env-file="$HOME/.config/factiliza-query-mcp/credentials.env" server.js
+```
+
+## Troubleshooting
+
+- Startup error: provide a bare token, without whitespace or a `Bearer ` prefix, and verify that the MCP child process receives it.
+- HTTP 401/403: check the token and subscription permissions.
+- HTTP 429: check quota/rate limits; wait before manually retrying.
+- Query rejected: verify the exact document number and provider availability. Do not alter or pad identifiers to make validation pass.
+- No tools in your client: confirm Node.js 22+, `npx` on the client's PATH, network access for first installation, and the correct active client/profile configuration.
+
+## License
+
+[MIT](LICENSE). Factiliza's service and data remain subject to its own terms.
