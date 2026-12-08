@@ -18,6 +18,8 @@ const cases = [
   ["lookup_ruc_representatives", "ruc", "20000000001", "ruc/representante"],
   ["lookup_foreigner_card", "cee", "000000001", "cee/info"],
   ["lookup_driver_license", "dni", "00000001", "licencia/info"],
+  ["lookup_vehicle", "plate", "AAA-001", "placa/info"],
+  ["lookup_soat", "plate", "AAA-001", "placa/soat"],
 ];
 
 async function connect(t, request) {
@@ -30,7 +32,7 @@ async function connect(t, request) {
   return client;
 }
 
-test("all seven tools: discovery, bearer header, exact routes, and JSON results", async (t) => {
+test("all eight tools: discovery, bearer header, exact routes, and JSON results", async (t) => {
   const calls = [];
   const body = { status: 200, success: true, data: { synthetic: true } };
   const client = await connect(t, async (url, options) => {
@@ -43,7 +45,7 @@ test("all seven tools: discovery, bearer header, exact routes, and JSON results"
     return Response.json(body);
   });
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((tool) => tool.name).sort(), [...cases.map(([name]) => name), "lookup_vehicle"].sort());
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), cases.map(([name]) => name).sort());
   for (const tool of tools) {
     assert.equal(tool.annotations.readOnlyHint, true);
     assert.equal(tool.annotations.destructiveHint, false);
@@ -57,7 +59,7 @@ test("all seven tools: discovery, bearer header, exact routes, and JSON results"
     assert.deepEqual(JSON.parse(result.content[0].text), body);
     assert.equal(calls.at(-1), `https://api.factiliza.com/v1/${path}/${number}`);
   }
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 8);
 });
 
 test("invalid input is rejected before any request, without normalization", async (t) => {
@@ -102,51 +104,43 @@ test("HTTP, API, timeout, redirect, and malformed-body errors are safe and never
   assert.equal(JSON.stringify(result).includes(token), false);
 });
 
-test("vehicle combines both routes and preserves partial results without retries", async (t) => {
-  let statuses;
-  let calls;
-  const client = await connect(t, async (url, options) => {
+test("vehicle and SOAT make independent requests, preserve JSON, and never retry failures", async (t) => {
+  const calls = [];
+  let status = 200;
+  const body = { status: 200, success: true, data: { synthetic: true, reflected: token } };
+  const client = await connect(t, async (url) => {
     calls.push(url);
-    assert.equal(options.headers.Authorization, `Bearer ${token}`);
-    assert.equal(options.redirect, "error");
-    assert.ok(options.signal instanceof AbortSignal);
-    const status = statuses[url.includes("/soat/") ? 1 : 0];
     if (status === "timeout") throw new DOMException(token, "TimeoutError");
     if (status === "invalid") return new Response(token);
-    return status === 200 ? Response.json({ status: 200, data: { synthetic: true } })
-      : new Response(token, { status });
+    return status === 200 ? Response.json(body) : new Response(token, { status });
   });
-  for (statuses of [[200, 200], [200, 403], [404, 200], [500, 429], ["timeout", 200], [200, "invalid"]]) {
-    calls = [];
-    const result = await client.callTool({ name: "lookup_vehicle", arguments: { plate: "AAA-001" } });
-    const [vehicleOK, soatOK] = statuses.map((status) => status === 200);
-    assert.equal(result.isError, !(vehicleOK && soatOK));
-    assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
-    const { success, partial, data } = result.structuredContent;
-    assert.equal(success, vehicleOK && soatOK);
-    assert.equal(partial, vehicleOK !== soatOK);
-    assert.equal(data.plate, "AAA-001");
-    for (const [part, ok] of [[data.vehicle, vehicleOK], [data.soat, soatOK]]) {
-      assert.equal(part.success, ok);
-      if (ok) assert.deepEqual(part.response, { status: 200, data: { synthetic: true } });
-      else assert.equal(typeof part.error, "string");
+  for (const [name, path] of [["lookup_vehicle", "placa/info"], ["lookup_soat", "placa/soat"]]) {
+    for (status of [200, 403, 404, 429, 500, "timeout", "invalid"]) {
+      calls.length = 0;
+      const result = await client.callTool({ name, arguments: { plate: "AAA-001" } });
+      assert.equal(result.isError, status !== 200);
+      assert.equal(JSON.stringify(result).includes(token), false);
+      if (status === 200) {
+        assert.deepEqual(result.structuredContent, {
+          status: 200, success: true, data: { synthetic: true, reflected: "[REDACTED]" },
+        });
+        assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+      }
+      assert.deepEqual(calls, [`https://api.factiliza.com/v1/${path}/AAA-001`]);
     }
-    assert.equal(JSON.stringify(result).includes(token), false);
-    assert.deepEqual(calls, [
-      "https://api.factiliza.com/v1/placa/info/AAA-001",
-      "https://api.factiliza.com/v1/placa/soat/AAA-001",
-    ]);
   }
 });
 
-test("vehicle rejects invalid inputs before either paid request", async (t) => {
+test("vehicle and SOAT reject invalid inputs before any paid request", async (t) => {
   let calls = 0;
   const client = await connect(t, async () => { calls++; throw new Error("must not run"); });
-  for (const plate of ["", "abc123", " ABC123", "ABC123 ", "ABC/123", "../secret", "-ABC123", "ABC123-", "A--B", "A".repeat(13), "ＡBC123", 123456]) {
-    assert.equal((await client.callTool({ name: "lookup_vehicle", arguments: { plate } })).isError, true);
-  }
-  for (const input of [{}, { plate: "ABC123", extra: true }]) {
-    assert.equal((await client.callTool({ name: "lookup_vehicle", arguments: input })).isError, true);
+  for (const name of ["lookup_vehicle", "lookup_soat"]) {
+    for (const plate of ["", "abc123", " ABC123", "ABC123 ", "ABC/123", "../secret", "-ABC123", "ABC123-", "A--B", "A".repeat(13), "ＡBC123", 123456]) {
+      assert.equal((await client.callTool({ name, arguments: { plate } })).isError, true);
+    }
+    for (const input of [{}, { plate: "ABC123", extra: true }]) {
+      assert.equal((await client.callTool({ name, arguments: input })).isError, true);
+    }
   }
   assert.equal(calls, 0);
 });
@@ -175,11 +169,11 @@ test("credentials are required; actual stdio process initializes and lists tools
   await fileClient.connect(new StdioClientTransport({
     command: process.execPath, args: ["server.js"], env, stderr: "pipe",
   }));
-  assert.equal((await fileClient.listTools()).tools.length, 7);
+  assert.equal((await fileClient.listTools()).tools.length, 8);
   const client = new Client({ name: "stdio-test", version: "1.0.0" });
   t.after(() => client.close());
   await client.connect(new StdioClientTransport({
     command: process.execPath, args: ["server.js"], env: { FACTILIZA_API_KEY: token }, stderr: "pipe",
   }));
-  assert.equal((await client.listTools()).tools.length, 7);
+  assert.equal((await client.listTools()).tools.length, 8);
 });

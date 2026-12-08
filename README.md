@@ -10,7 +10,9 @@ The project is named for its purpose, not its provider. **The current implementa
 
 Factiliza is currently the **only implemented provider**; there is no provider selector or direct integration with RENIEC, SUNAT, Migraciones, or SUNARP. This project is unofficial and is not affiliated with those institutions or Factiliza.
 
-Scope: **only the seven tools below (eight GET endpoints)**. No invoicing, WhatsApp, SMS, or other provider services.
+Scope: **only the eight tools below (eight GET endpoints)**. No invoicing, WhatsApp, SMS, or other provider services.
+
+> **Unreleased `main`:** the split vehicle/SOAT tools and response changes described in this README are on the `main` branch and are not part of any tagged release. The pinned `v0.2.0` install URLs below still install the released version with **seven tools**, including the combined `lookup_vehicle` that makes two requests. To use `main` now, run from a local clone as described in [Local development and checks](#local-development-and-checks).
 
 ## Tools
 
@@ -19,18 +21,19 @@ Scope: **only the seven tools below (eight GET endpoints)**. No invoicing, Whats
 - `lookup_ruc_establishments(ruc)` — registered establishments. [Provider documentation](https://docs.factiliza.com/api-consulta/endpoint/ruc-anexo).
 - `lookup_ruc_representatives(ruc)` — legal representatives. [Provider documentation](https://docs.factiliza.com/api-consulta/endpoint/ruc-representante).
 - `lookup_foreigner_card(cee)` — foreign resident card lookup. [Provider documentation](https://docs.factiliza.com/api-consulta/endpoint/cee).
-- `lookup_vehicle(plate)` — **vehicle details and SOAT together**, using two parallel provider requests. [Vehicle documentation](https://docs.factiliza.com/api-consulta/endpoint/placa) · [SOAT documentation](https://docs.factiliza.com/api-consulta/endpoint/soat).
+- `lookup_vehicle(plate)` — vehicle details by plate, with one provider request. [Vehicle documentation](https://docs.factiliza.com/api-consulta/endpoint/placa).
+- `lookup_soat(plate)` — SOAT mandatory traffic insurance by plate, with one provider request. [SOAT documentation](https://docs.factiliza.com/api-consulta/endpoint/soat).
 - `lookup_driver_license(dni)` — driver's license details by 8-digit DNI. [Provider documentation](https://docs.factiliza.com/api-consulta/endpoint/licencia-conducir).
 
 Pass document numbers as **strings**, preserving leading zeros: DNI requires 8 ASCII digits; RUC requires 11. Factiliza does not document a CEE length constraint; this server accepts 1–20 ASCII digits as a bounded input policy, not a claim about valid card lengths. It never trims, pads, or silently repairs identifiers. Format checks do not establish that a document exists.
 
 Tool names, descriptions, and configuration are in English. Project documentation is available in English and [Spanish](README.es.md). Successful responses preserve Factiliza's original JSON field names and values (including Spanish fields), exposed as both MCP structured content and JSON text. Provider errors become MCP tool errors without exposing raw error bodies.
 
-### Combined vehicle result
+### Vehicle and SOAT lookups
 
-`lookup_vehicle` accepts 1–12 uppercase ASCII letters/digits with at most one internal hyphen. This is a bounded input policy because the provider documents a string but no exact plate format. The value is not trimmed, uppercased, or otherwise repaired.
+`lookup_vehicle` and `lookup_soat` both accept the same plate syntax: 1–12 uppercase ASCII letters/digits with at most one internal hyphen. This is a bounded input policy because the provider documents a string but no exact plate format. The value is not trimmed, uppercased, or otherwise repaired.
 
-The result contains `success`, `partial`, and `data: { plate, vehicle, soat }`. Each section has `success` and either `response` (the original provider JSON) or a sanitized `error`. If either request fails, MCP `isError` is true; any successful section is still returned. `partial` is true only when one request succeeds. Do not blindly retry the combined call: **each call makes two potentially billable requests**, even when one fails. There are no separate plate/SOAT tools.
+Each tool makes exactly **one** provider request — `placa/info` for the vehicle and `placa/soat` for SOAT — and returns that provider's original JSON directly. There is no combined envelope, no `partial` field, and no cross-tool data. Each call may be billable, so do not retry blindly. A provider error becomes an MCP tool error.
 
 ## Repository rename and compatibility
 
@@ -67,6 +70,8 @@ npx -y https://github.com/anpicasso/peru-identity-mcp/archive/v0.2.0.tar.gz
 
 This installs the tagged GitHub source through npm; **an npm registry publication is not required**. The process speaks MCP over stdio, so waiting silently for a client is normal. Do not type natural-language requests directly into its stdin. The first installation requires network access. Review the repository before running downloaded code.
 
+This pinned URL still installs **v0.2.0**, which exposes seven tools and the combined `lookup_vehicle`; the eight-tool split described here is unreleased on `main`.
+
 ## Hermes Agent
 
 With the private credentials file above, install using `npx` directly from PATH:
@@ -75,7 +80,7 @@ With the private credentials file above, install using `npx` directly from PATH:
 hermes mcp add peru-identity -- npx -y https://github.com/anpicasso/peru-identity-mcp/archive/v0.2.0.tar.gz
 ```
 
-Accept enabling the seven tools, then run `/reload mcp` in Hermes. `hermes mcp test peru-identity` checks discovery. If your npm policy blocks remote tarballs, use the scoped `--allow-remote=root` option described under troubleshooting.
+Accept enabling the seven tools included in v0.2.0, then run `/reload mcp` in Hermes. `hermes mcp test peru-identity` checks discovery. If your npm policy blocks remote tarballs, use the scoped `--allow-remote=root` option described under troubleshooting.
 
 Alternatively, to forward a key from Hermes's own environment, merge this entry into `~/.hermes/config.yaml` (or your active profile's configuration):
 
@@ -142,7 +147,15 @@ npm test
 
 Uses the official MCP SDK, Zod, native `fetch`, and Node's built-in test runner. No build step, web framework, or custom JSON-RPC implementation.
 
-The automated checks use **synthetic mocked responses**, exercise all seven tools over MCP, verify input validation and credential handling, and start a real stdio process. They make no Factiliza requests and do not prove live provider access.
+The `main` branch is the unreleased eight-tool version described in this README. To register that local checkout with an MCP client, point the client at the absolute path of `server.js`; for example, in Hermes:
+
+```bash
+hermes mcp add peru-identity -- node "$(pwd)/server.js"
+```
+
+Use the equivalent `command`/`args` in other clients.
+
+The automated checks use **synthetic mocked responses**, exercise all eight tools over MCP, verify input validation and credential handling, and start a real stdio process. They make no Factiliza requests and do not prove live provider access.
 
 To make live calls through a real MCP stdio client, add only authorized test identifiers to the private credentials file:
 
@@ -152,6 +165,7 @@ FACTILIZA_TEST_RUC=your-authorized-eleven-digit-ruc
 FACTILIZA_TEST_CEE=your-authorized-foreigner-card-number
 FACTILIZA_TEST_LICENSE_DNI=your-authorized-eight-digit-dni
 FACTILIZA_TEST_PLATE=your-authorized-uppercase-plate
+FACTILIZA_TEST_SOAT_PLATE=your-authorized-uppercase-plate
 ```
 
 The strings above are placeholders, not valid test identifiers. Omit variables for checks you do not want to run. Then:
@@ -160,15 +174,19 @@ The strings above are placeholders, not valid test identifiers. Omit variables f
 node --env-file="$HOME/.config/factiliza-query-mcp/credentials.env" smoke.js
 ```
 
-A DNI, CEE, or LICENSE_DNI variable triggers one request each; a RUC variable triggers **three** requests (business, establishments, representatives); a PLATE variable triggers **two** requests (vehicle details and SOAT). These may be billable. The check prints only per-tool success/failure, never returned personal data. It fails without a key or test identifiers. To start the local server with the same file:
+A DNI, CEE, or LICENSE_DNI variable triggers one request each; a RUC variable triggers **three** requests (business, establishments, representatives); `FACTILIZA_TEST_PLATE` triggers **one** request (`placa/info`); `FACTILIZA_TEST_SOAT_PLATE` triggers **one** request (`placa/soat`). These may be billable. The check prints only per-tool success/failure, never returned personal data. It fails without a key or test identifiers. To start the local server with the same file:
 
 ```bash
 node --env-file="$HOME/.config/factiliza-query-mcp/credentials.env" server.js
 ```
 
-## Updating from v0.1.x
+## Updating from v0.1.x to v0.2.0
 
-Change the pinned package URL in your MCP client's existing entry to `v0.2.0.tar.gz`, preserving its credentials and other settings, then reload the server. In Hermes, use `/reload mcp`. If you previously selected individual tools, include `lookup_vehicle` and `lookup_driver_license` in that filter (or run `hermes mcp configure peru-identity`). Existing tool names and arguments are unchanged.
+Change the pinned package URL in your MCP client's existing entry to `v0.2.0.tar.gz`, preserving its credentials and other settings, then reload the server. In Hermes, use `/reload mcp`. If you previously selected individual tools, include `lookup_vehicle` and `lookup_driver_license` in that filter (or run `hermes mcp configure peru-identity`). Existing tool names and arguments are unchanged. This upgrade keeps the seven-tool set, including the combined `lookup_vehicle` and its two-request `{ success, partial, data }` response.
+
+### Upcoming breaking change on `main` (unreleased)
+
+The unreleased `main` branch changes the vehicle contract: `lookup_vehicle(plate)` now returns only the vehicle provider JSON from one `placa/info` request, and the new `lookup_soat(plate)` returns only the SOAT provider JSON from one `placa/soat` request. The combined `{ success, partial, data: { plate, vehicle, soat } }` envelope, `partial`, and the two-request behavior are gone. Update any client or script that parses the combined shape before moving to a release containing this change; v0.2.0 keeps the old behavior. When using `main`, also enable `lookup_soat` in any per-tool filter.
 
 ## Troubleshooting
 

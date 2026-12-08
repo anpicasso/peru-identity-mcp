@@ -10,7 +10,9 @@ El nombre del proyecto describe su propósito, no su proveedor. **La implementac
 
 Factiliza es actualmente el **único proveedor implementado**; no hay un selector de proveedores ni integración directa con RENIEC, SUNAT, Migraciones o SUNARP. Este proyecto no es oficial ni está afiliado a esas instituciones o a Factiliza.
 
-Alcance: **solo las siete herramientas siguientes (ocho endpoints GET)**. No incluye facturación, WhatsApp, SMS ni otros servicios del proveedor.
+Alcance: **solo las ocho herramientas siguientes (ocho endpoints GET)**. No incluye facturación, WhatsApp, SMS ni otros servicios del proveedor.
+
+> **`main` sin publicar:** la separación de las herramientas de vehículo/SOAT y los cambios de respuesta descritos en este README están en la rama `main` y no forman parte de ninguna versión etiquetada. Las URLs de instalación fijadas en `v0.2.0` que aparecen más abajo siguen instalando la versión publicada con **siete herramientas**, incluida la `lookup_vehicle` combinada que realiza dos solicitudes. Para usar `main` ahora, ejecuta desde una copia local como se describe en [Desarrollo local y pruebas](#desarrollo-local-y-pruebas).
 
 ## Herramientas
 
@@ -19,18 +21,19 @@ Alcance: **solo las siete herramientas siguientes (ocho endpoints GET)**. No inc
 - `lookup_ruc_establishments(ruc)` — establecimientos registrados. [Documentación del proveedor](https://docs.factiliza.com/api-consulta/endpoint/ruc-anexo).
 - `lookup_ruc_representatives(ruc)` — representantes legales. [Documentación del proveedor](https://docs.factiliza.com/api-consulta/endpoint/ruc-representante).
 - `lookup_foreigner_card(cee)` — consulta de carnet de extranjería. [Documentación del proveedor](https://docs.factiliza.com/api-consulta/endpoint/cee).
-- `lookup_vehicle(plate)` — **datos del vehículo y SOAT juntos**, mediante dos solicitudes paralelas al proveedor. [Documentación de vehículos](https://docs.factiliza.com/api-consulta/endpoint/placa) · [Documentación de SOAT](https://docs.factiliza.com/api-consulta/endpoint/soat).
+- `lookup_vehicle(plate)` — datos del vehículo por placa, con una solicitud al proveedor. [Documentación de vehículos](https://docs.factiliza.com/api-consulta/endpoint/placa).
+- `lookup_soat(plate)` — seguro obligatorio SOAT por placa, con una solicitud al proveedor. [Documentación de SOAT](https://docs.factiliza.com/api-consulta/endpoint/soat).
 - `lookup_driver_license(dni)` — datos de la licencia de conducir mediante un DNI de 8 dígitos. [Documentación del proveedor](https://docs.factiliza.com/api-consulta/endpoint/licencia-conducir).
 
 Envía los números de documento como **cadenas de texto**, conservando los ceros iniciales: el DNI requiere 8 dígitos ASCII y el RUC, 11. Factiliza no documenta una restricción de longitud para el CEE; este servidor acepta entre 1 y 20 dígitos ASCII como límite de entrada, no como afirmación sobre las longitudes válidas de esos documentos. Nunca elimina espacios, rellena ni corrige identificadores silenciosamente. Validar el formato no demuestra que el documento exista.
 
 Los nombres y las descripciones de las herramientas, así como la configuración, están en inglés. La documentación del proyecto está disponible en [inglés](README.md) y español. Las respuestas exitosas conservan los nombres de campos y valores del JSON original de Factiliza, incluidos los campos en español, y se exponen como contenido estructurado MCP y texto JSON. Los errores del proveedor se convierten en errores de herramienta MCP sin exponer el cuerpo original del error.
 
-### Resultado combinado de vehículos
+### Consultas de vehículo y SOAT
 
-`lookup_vehicle` acepta entre 1 y 12 letras mayúsculas o dígitos ASCII, con un máximo de un guion interno. Es un límite de entrada porque el proveedor documenta una cadena de texto, pero no un formato exacto de placa. No se eliminan espacios, no se convierte a mayúsculas ni se corrige el valor.
+`lookup_vehicle` y `lookup_soat` aceptan la misma sintaxis de placa: entre 1 y 12 letras mayúsculas o dígitos ASCII, con un máximo de un guion interno. Es un límite de entrada porque el proveedor documenta una cadena de texto, pero no un formato exacto de placa. No se eliminan espacios, no se convierte a mayúsculas ni se corrige el valor.
 
-El resultado contiene `success`, `partial` y `data: { plate, vehicle, soat }`. Cada sección incluye `success` y, según corresponda, `response` (el JSON original del proveedor) o un `error` sin información sensible. Si alguna solicitud falla, MCP `isError` es verdadero; aun así, se devuelve la sección que haya tenido éxito. `partial` es verdadero únicamente cuando una solicitud tiene éxito y la otra falla. No reintentes la consulta combinada a ciegas: **cada llamada realiza dos solicitudes potencialmente facturables**, incluso cuando una falla. No hay herramientas separadas para placa y SOAT.
+Cada herramienta realiza exactamente **una** solicitud al proveedor — `placa/info` para el vehículo y `placa/soat` para el SOAT — y devuelve directamente el JSON original de esa respuesta. No hay un sobre combinado, ni un campo `partial`, ni datos cruzados entre herramientas. Cada llamada puede ser facturable, así que no reintentes a ciegas. Un error del proveedor se convierte en un error de herramienta MCP.
 
 ## Cambio de nombre y compatibilidad
 
@@ -67,6 +70,8 @@ npx -y https://github.com/anpicasso/peru-identity-mcp/archive/v0.2.0.tar.gz
 
 Esto instala mediante npm el código de la versión etiquetada en GitHub; **no requiere una publicación en el registro de npm**. El proceso se comunica mediante MCP por stdio, así que es normal que espere silenciosamente a un cliente. No escribas solicitudes en lenguaje natural directamente en su entrada estándar. La primera instalación requiere acceso a internet. Revisa el repositorio antes de ejecutar código descargado.
 
+Esta URL fija **v0.2.0**, que todavía expone siete herramientas y la `lookup_vehicle` combinada; la separación en ocho herramientas descrita aquí aún no está publicada y solo existe en `main`.
+
 ## Hermes Agent
 
 Con el archivo privado de credenciales anterior, instala usando `npx` directamente desde el PATH:
@@ -75,7 +80,7 @@ Con el archivo privado de credenciales anterior, instala usando `npx` directamen
 hermes mcp add peru-identity -- npx -y https://github.com/anpicasso/peru-identity-mcp/archive/v0.2.0.tar.gz
 ```
 
-Acepta habilitar las siete herramientas y luego ejecuta `/reload mcp` en Hermes. `hermes mcp test peru-identity` comprueba el descubrimiento de herramientas. Si tu política de npm bloquea archivos remotos, usa la opción limitada `--allow-remote=root` descrita en la sección de solución de problemas.
+Acepta habilitar las siete herramientas incluidas en v0.2.0 y luego ejecuta `/reload mcp` en Hermes. `hermes mcp test peru-identity` comprueba el descubrimiento de herramientas. Si tu política de npm bloquea archivos remotos, usa la opción limitada `--allow-remote=root` descrita en la sección de solución de problemas.
 
 Como alternativa, para pasar una clave desde el entorno de Hermes, incorpora esta entrada en `~/.hermes/config.yaml` o en la configuración de tu perfil activo:
 
@@ -142,7 +147,15 @@ npm test
 
 Utiliza el SDK oficial de MCP, Zod, `fetch` nativo y el ejecutor de pruebas integrado de Node. No requiere compilación, framework web ni una implementación propia de JSON-RPC.
 
-Las pruebas automatizadas utilizan **respuestas sintéticas simuladas**, ejercitan las siete herramientas mediante MCP, verifican la validación de entradas y el manejo de credenciales, e inician un proceso stdio real. No realizan solicitudes a Factiliza ni demuestran acceso al proveedor en vivo.
+La rama `main` es la versión sin publicar de ocho herramientas descrita en este README. Para registrar esa copia local en un cliente MCP, apunta el cliente a la ruta absoluta de `server.js`; por ejemplo, en Hermes:
+
+```bash
+hermes mcp add peru-identity -- node "$(pwd)/server.js"
+```
+
+Usa el `command`/`args` equivalente en otros clientes.
+
+Las pruebas automatizadas utilizan **respuestas sintéticas simuladas**, ejercitan las ocho herramientas mediante MCP, verifican la validación de entradas y el manejo de credenciales, e inician un proceso stdio real. No realizan solicitudes a Factiliza ni demuestran acceso al proveedor en vivo.
 
 Para realizar consultas reales mediante un cliente MCP por stdio, agrega únicamente identificadores de prueba autorizados al archivo privado de credenciales:
 
@@ -152,6 +165,7 @@ FACTILIZA_TEST_RUC=your-authorized-eleven-digit-ruc
 FACTILIZA_TEST_CEE=your-authorized-foreigner-card-number
 FACTILIZA_TEST_LICENSE_DNI=your-authorized-eight-digit-dni
 FACTILIZA_TEST_PLATE=your-authorized-uppercase-plate
+FACTILIZA_TEST_SOAT_PLATE=your-authorized-uppercase-plate
 ```
 
 Los valores anteriores son marcadores de posición, no identificadores válidos para pruebas. Omite las variables de las consultas que no quieras realizar. Luego ejecuta:
@@ -160,15 +174,19 @@ Los valores anteriores son marcadores de posición, no identificadores válidos 
 node --env-file="$HOME/.config/factiliza-query-mcp/credentials.env" smoke.js
 ```
 
-Cada variable DNI, CEE o LICENSE_DNI genera una solicitud; RUC genera **tres** (empresa, establecimientos y representantes); PLATE genera **dos** (vehículo y SOAT). Pueden ser facturables. La prueba solo muestra éxito o fallo por herramienta, nunca los datos personales devueltos. Falla si no hay clave o identificadores de prueba. Para iniciar el servidor local con el mismo archivo:
+Cada variable DNI, CEE o LICENSE_DNI genera una solicitud; RUC genera **tres** (empresa, establecimientos y representantes); `FACTILIZA_TEST_PLATE` genera **una** (`placa/info`); `FACTILIZA_TEST_SOAT_PLATE` genera **una** (`placa/soat`). Pueden ser facturables. La prueba solo muestra éxito o fallo por herramienta, nunca los datos personales devueltos. Falla si no hay clave o identificadores de prueba. Para iniciar el servidor local con el mismo archivo:
 
 ```bash
 node --env-file="$HOME/.config/factiliza-query-mcp/credentials.env" server.js
 ```
 
-## Actualizar desde v0.1.x
+## Actualizar desde v0.1.x a v0.2.0
 
-Cambia la URL de la versión fijada en la entrada existente de tu cliente MCP a `v0.2.0.tar.gz`, conservando las credenciales y demás ajustes, y recarga el servidor. En Hermes, usa `/reload mcp`. Si antes seleccionaste herramientas individuales, incluye `lookup_vehicle` y `lookup_driver_license` en ese filtro o ejecuta `hermes mcp configure peru-identity`. Los nombres y argumentos de las herramientas existentes no cambian.
+Cambia la URL de la versión fijada en la entrada existente de tu cliente MCP a `v0.2.0.tar.gz`, conservando las credenciales y demás ajustes, y recarga el servidor. En Hermes, usa `/reload mcp`. Si antes seleccionaste herramientas individuales, incluye `lookup_vehicle` y `lookup_driver_license` en ese filtro o ejecuta `hermes mcp configure peru-identity`. Los nombres y argumentos de las herramientas existentes no cambian. Esta actualización conserva el conjunto de siete herramientas, incluida la `lookup_vehicle` combinada y su respuesta de dos solicitudes `{ success, partial, data }`.
+
+### Próximo cambio incompatible en `main` (sin publicar)
+
+La rama `main` sin publicar cambia el contrato de vehículo: `lookup_vehicle(plate)` ahora devuelve únicamente el JSON del proveedor para el vehículo, a partir de una solicitud `placa/info`, y la nueva `lookup_soat(plate)` devuelve únicamente el JSON del proveedor para el SOAT, a partir de una solicitud `placa/soat`. El sobre combinado `{ success, partial, data: { plate, vehicle, soat } }`, el campo `partial` y el comportamiento de dos solicitudes desaparecen. Actualiza cualquier cliente o script que interprete la forma combinada antes de pasar a una versión que incluya este cambio; v0.2.0 conserva el comportamiento anterior. Al usar `main`, habilita también `lookup_soat` en cualquier filtro por herramienta.
 
 ## Solución de problemas
 

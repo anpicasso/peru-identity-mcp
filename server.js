@@ -25,10 +25,10 @@ export function createServer(apiKey, request = fetch) {
     throw new Error("Set FACTILIZA_API_KEY to a valid bare bearer token (without the Bearer prefix).");
   }
   const server = new McpServer({ name: "factiliza-query-mcp", version: "0.2.0" });
-  const result = (data, isError = false) => {
+  const result = (data) => {
     // Preserve upstream fields; never return a reflected credential, even on success.
     const text = JSON.stringify(data).replaceAll(apiKey, "[REDACTED]");
-    return { isError, content: [{ type: "text", text }], structuredContent: JSON.parse(text) };
+    return { isError: false, content: [{ type: "text", text }], structuredContent: JSON.parse(text) };
   };
   async function query(path, identifier, signal) {
     try {
@@ -82,24 +82,20 @@ export function createServer(apiKey, request = fetch) {
       "Use uppercase ASCII letters and digits, with at most one internal hyphen.")
       .describe("Peruvian vehicle plate, 1 to 12 characters. Do not trim, uppercase, or remove hyphens automatically."),
   }).strict();
-  server.registerTool("lookup_vehicle", {
-    description: "Look up a Peruvian vehicle and its SOAT mandatory traffic insurance together by plate. Always makes two provider requests that may each consume paid quota. Preserves successful data if the other request fails; do not automatically retry partial results. Only query authorized records.",
-    inputSchema: vehicleSchema,
-    annotations,
-  }, async (input, extra) => {
-    const parsed = vehicleSchema.safeParse(input);
-    if (!parsed.success) return failure("Invalid vehicle plate or unexpected arguments.");
-    const { plate } = parsed.data;
-    const responses = await Promise.all([
-      query("placa/info", plate, extra.signal),
-      query("placa/soat", plate, extra.signal),
-    ]);
-    const [vehicle, soat] = responses.map((response) => response.isError
-      ? { success: false, error: response.content[0].text }
-      : { success: true, response: response.structuredContent });
-    const success = vehicle.success && soat.success;
-    return result({ success, partial: vehicle.success !== soat.success, data: { plate, vehicle, soat } }, !success);
-  });
+  for (const [name, description, path] of [
+    ["lookup_vehicle", "Look up Peruvian vehicle details by plate. Does not include SOAT insurance.", "placa/info"],
+    ["lookup_soat", "Look up Peruvian SOAT mandatory traffic insurance by vehicle plate.", "placa/soat"],
+  ]) {
+    server.registerTool(name, {
+      description: `${description} Makes one provider request that may consume paid quota. Only query authorized records.`,
+      inputSchema: vehicleSchema,
+      annotations,
+    }, async (input, extra) => {
+      const parsed = vehicleSchema.safeParse(input);
+      if (!parsed.success) return failure("Invalid vehicle plate or unexpected arguments.");
+      return query(path, parsed.data.plate, extra.signal);
+    });
+  }
   return server;
 }
 

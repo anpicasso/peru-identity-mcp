@@ -12,9 +12,10 @@ const checks = [
   ["lookup_foreigner_card", "cee", process.env.FACTILIZA_TEST_CEE],
   ["lookup_driver_license", "dni", process.env.FACTILIZA_TEST_LICENSE_DNI],
   ["lookup_vehicle", "plate", process.env.FACTILIZA_TEST_PLATE],
+  ["lookup_soat", "plate", process.env.FACTILIZA_TEST_SOAT_PLATE],
 ].filter(([, , value]) => value !== undefined);
 if (!process.env.FACTILIZA_API_KEY || checks.length === 0) {
-  console.error("Set FACTILIZA_API_KEY and at least one authorized FACTILIZA_TEST_DNI, FACTILIZA_TEST_RUC, FACTILIZA_TEST_CEE, FACTILIZA_TEST_LICENSE_DNI, or FACTILIZA_TEST_PLATE. No requests made.");
+  console.error("Set FACTILIZA_API_KEY and at least one authorized FACTILIZA_TEST_DNI, FACTILIZA_TEST_RUC, FACTILIZA_TEST_CEE, FACTILIZA_TEST_LICENSE_DNI, FACTILIZA_TEST_PLATE, or FACTILIZA_TEST_SOAT_PLATE. No requests made.");
   process.exitCode = 1;
 } else {
   const client = new Client({ name: "factiliza-live-check", version: "1.0.0" });
@@ -25,7 +26,7 @@ if (!process.env.FACTILIZA_API_KEY || checks.length === 0) {
       env: { FACTILIZA_API_KEY: process.env.FACTILIZA_API_KEY },
       stderr: "pipe",
     }));
-    assert.equal((await client.listTools()).tools.length, 7);
+    assert.equal((await client.listTools()).tools.length, 8);
     for (const [name, field, value] of checks) {
       const result = await client.callTool({ name, arguments: { [field]: value } });
       if (result.isError) {
