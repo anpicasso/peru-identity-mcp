@@ -138,6 +138,7 @@ node --env-file="$HOME/.config/factiliza-query-mcp/credentials.env" server.js
 
 ## Troubleshooting
 
+- `EALLOWREMOTE`: your npm policy blocks remote tarballs. If that policy permits an explicit exception for this reviewed package, add `--allow-remote=root` to the `npx` command (or as another MCP `args` entry before `--package=...`). This allows the direct package URL for that invocation without enabling remote transitive dependencies or changing global npm settings. Otherwise use an administrator-approved local checkout.
 - Startup error: provide a bare token, without whitespace or a `Bearer ` prefix, and verify that the MCP child process receives it.
 - HTTP 401/403: check the token and subscription permissions.
 - HTTP 429: check quota/rate limits; wait before manually retrying.
