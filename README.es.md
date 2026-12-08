@@ -2,7 +2,7 @@
 
 # Peru Identity MCP
 
-Un servidor pequeño de [Model Context Protocol](https://modelcontextprotocol.io/), de solo lectura, para consultar identidades en Perú: DNI, RUC y carnet de extranjería, además de establecimientos, representantes legales, vehículos, SOAT y licencias de conducir.
+Un servidor pequeño de [Model Context Protocol](https://modelcontextprotocol.io/), de solo lectura, para consultar identidades en Perú: DNI, RUC y carnet de extranjería, además de establecimientos, representantes legales, vehículos, SOAT, licencias de conducir y validación de comprobantes electrónicos (CPE).
 
 ## Proveedor actual
 
@@ -10,7 +10,7 @@ El nombre del proyecto describe su propósito, no su proveedor. **La implementac
 
 Factiliza es actualmente el **único proveedor implementado**; no hay un selector de proveedores ni integración directa con RENIEC, SUNAT, Migraciones o SUNARP. Este proyecto no es oficial ni está afiliado a esas instituciones o a Factiliza.
 
-Alcance: **solo las ocho herramientas siguientes (ocho endpoints GET)**. No incluye facturación, WhatsApp, SMS ni otros servicios del proveedor.
+Alcance: **solo las nueve herramientas siguientes (ocho endpoints GET y un POST de consulta)**. No emite ni anula comprobantes ni incluye WhatsApp, SMS u otros servicios del proveedor.
 
 ## Herramientas
 
@@ -22,6 +22,7 @@ Alcance: **solo las ocho herramientas siguientes (ocho endpoints GET)**. No incl
 - `lookup_vehicle(plate)` — datos del vehículo por placa, con una solicitud al proveedor. [Documentación de vehículos](https://docs.factiliza.com/api-consulta/endpoint/placa).
 - `lookup_soat(plate)` — seguro obligatorio SOAT por placa, con una solicitud al proveedor. [Documentación de SOAT](https://docs.factiliza.com/api-consulta/endpoint/soat).
 - `lookup_driver_license(dni)` — datos de la licencia de conducir mediante un DNI de 8 dígitos. [Documentación del proveedor](https://docs.factiliza.com/api-consulta/endpoint/licencia-conducir).
+- `lookup_sunat_cpe(issuer_ruc, document_type, series, number, issue_date, total)` — validación de comprobantes electrónicos SUNAT (ver abajo).
 
 Envía los números de documento como **cadenas de texto**, conservando los ceros iniciales: el DNI requiere 8 dígitos ASCII y el RUC, 11. Factiliza no documenta una restricción de longitud para el CEE; este servidor acepta entre 1 y 20 dígitos ASCII como límite de entrada, no como afirmación sobre las longitudes válidas de esos documentos. Nunca elimina espacios, rellena ni corrige identificadores silenciosamente. Validar el formato no demuestra que el documento exista.
 
@@ -32,6 +33,12 @@ Los nombres y las descripciones de las herramientas, así como la configuración
 `lookup_vehicle` y `lookup_soat` aceptan la misma sintaxis de placa: entre 1 y 12 letras mayúsculas o dígitos ASCII, con un máximo de un guion interno. Es un límite de entrada porque el proveedor documenta una cadena de texto, pero no un formato exacto de placa. No se eliminan espacios, no se convierte a mayúsculas ni se corrige el valor.
 
 Cada herramienta realiza exactamente **una** solicitud al proveedor — `placa/info` para el vehículo y `placa/soat` para el SOAT — y devuelve directamente el JSON original de esa respuesta. No hay un sobre combinado, ni un campo `partial`, ni datos cruzados entre herramientas. Cada llamada puede ser facturable, así que no reintentes a ciegas. Un error del proveedor se convierte en un error de herramienta MCP.
+
+### Validación SUNAT CPE
+
+`lookup_sunat_cpe(issuer_ruc, document_type, series, number, issue_date, total)` valida un comprobante con **una** consulta `POST /sunat/cpe`; no lo emite ni lo anula. [Documentación del proveedor](https://docs.factiliza.com/api-consulta/endpoint/sunat-cpe).
+
+Todos los argumentos son cadenas: RUC de 11 dígitos; tipo SUNAT de dos dígitos (`01` factura, `03` boleta); serie de cuatro letras mayúsculas/dígitos; correlativo positivo de 1–8 dígitos; fecha real `dd/mm/yyyy`; importe no negativo de hasta 18 caracteres y dos decimales, sin moneda ni separadores. Estos son límites de entrada, no un catálogo de tipos admitidos por el proveedor. No se corrigen valores ni se convierte el importe a punto flotante. Los nombres ingleses se traducen a los campos de Factiliza; sus valores se conservan exactamente. Un comprobante no aceptado sigue siendo un resultado de consulta, no necesariamente un error HTTP/MCP: revisa `comprobante_estado_codigo` y `comprobante_estado_descripcion`.
 
 ## Cambio de nombre y compatibilidad
 
@@ -63,7 +70,7 @@ Crea el directorio padre con permisos `700` y el archivo con permisos `600` ante
 ## Ejecutar con npx
 
 ```bash
-npx -y https://github.com/anpicasso/peru-identity-mcp/archive/v0.3.0.tar.gz
+npx -y https://github.com/anpicasso/peru-identity-mcp/archive/v0.4.0.tar.gz
 ```
 
 Esto instala mediante npm el código de la versión etiquetada en GitHub; **no requiere una publicación en el registro de npm**. El proceso se comunica mediante MCP por stdio, así que es normal que espere silenciosamente a un cliente. No escribas solicitudes en lenguaje natural directamente en su entrada estándar. La primera instalación requiere acceso a internet. Revisa el repositorio antes de ejecutar código descargado.
@@ -73,10 +80,10 @@ Esto instala mediante npm el código de la versión etiquetada en GitHub; **no r
 Con el archivo privado de credenciales anterior, instala usando `npx` directamente desde el PATH:
 
 ```bash
-hermes mcp add peru-identity -- npx -y https://github.com/anpicasso/peru-identity-mcp/archive/v0.3.0.tar.gz
+hermes mcp add peru-identity -- npx -y https://github.com/anpicasso/peru-identity-mcp/archive/v0.4.0.tar.gz
 ```
 
-Acepta habilitar las ocho herramientas incluidas en v0.3.0 y luego ejecuta `/reload mcp` en Hermes. `hermes mcp test peru-identity` comprueba el descubrimiento de herramientas. Si tu política de npm bloquea archivos remotos, usa la opción limitada `--allow-remote=root` descrita en la sección de solución de problemas.
+Acepta habilitar las nueve herramientas incluidas en v0.4.0 y luego ejecuta `/reload mcp` en Hermes. `hermes mcp test peru-identity` comprueba el descubrimiento de herramientas. Si tu política de npm bloquea archivos remotos, usa la opción limitada `--allow-remote=root` descrita en la sección de solución de problemas.
 
 Como alternativa, para pasar una clave desde el entorno de Hermes, incorpora esta entrada en `~/.hermes/config.yaml` o en la configuración de tu perfil activo:
 
@@ -86,7 +93,7 @@ mcp_servers:
     command: npx
     args:
       - "-y"
-      - "--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.3.0.tar.gz"
+      - "--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.4.0.tar.gz"
       - "factiliza-query-mcp"
     env:
       FACTILIZA_API_KEY: "${FACTILIZA_API_KEY}"
@@ -103,7 +110,7 @@ Agrega lo siguiente a `~/.codex/config.toml`:
 ```toml
 [mcp_servers.peru-identity]
 command = "npx"
-args = ["-y", "--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.3.0.tar.gz", "factiliza-query-mcp"]
+args = ["-y", "--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.4.0.tar.gz", "factiliza-query-mcp"]
 env_vars = ["FACTILIZA_API_KEY"]
 ```
 
@@ -116,7 +123,7 @@ Referencia oficial: [MCP en Codex](https://developers.openai.com/codex/mcp).
 Registra el servidor para tu usuario con una referencia literal a la variable de entorno; las comillas simples evitan que el shell la sustituya por el secreto al guardar la configuración:
 
 ```bash
-claude mcp add-json --scope user peru-identity '{"type":"stdio","command":"npx","args":["-y","--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.3.0.tar.gz","factiliza-query-mcp"],"env":{"FACTILIZA_API_KEY":"${FACTILIZA_API_KEY}"}}'
+claude mcp add-json --scope user peru-identity '{"type":"stdio","command":"npx","args":["-y","--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.4.0.tar.gz","factiliza-query-mcp"],"env":{"FACTILIZA_API_KEY":"${FACTILIZA_API_KEY}"}}'
 ```
 
 Inicia Claude Code con `FACTILIZA_API_KEY` exportada y usa `/mcp` para comprobar el servidor. `claude mcp get peru-identity` permite revisar su registro. La configuración guardada contiene una referencia a la variable, no el secreto.
@@ -126,7 +133,7 @@ Referencia oficial: [MCP en Claude Code](https://code.claude.com/docs/en/mcp).
 ## Seguridad y privacidad
 
 - **Solo stdio local.** No hay un servidor HTTP ni un endpoint MCP remoto. Las credenciales proceden del entorno del proceso o del archivo privado; no se necesita un servidor OAuth. El token bearer de Factiliza autentica las solicitudes salientes al proveedor, no a un cliente MCP. Un despliegue remoto requeriría un diseño independiente de autorización MCP; no expongas este proceso directamente a una red.
-- **Un único destino fijo:** `https://api.factiliza.com/v1`. Solo están disponibles las ocho rutas GET definidas en el código. La clave se envía en la cabecera `Authorization: Bearer <token>`, nunca en URLs ni argumentos de herramientas. Se rechazan las redirecciones.
+- **Un único destino fijo:** `https://api.factiliza.com/v1`. Solo están disponibles las ocho rutas GET y la ruta POST `sunat/cpe` definidas en el código. La clave se envía en la cabecera `Authorization: Bearer <token>`, nunca en URLs ni argumentos de herramientas. Se rechazan las redirecciones.
 - Las solicitudes tienen un tiempo límite de 20 segundos y respetan la cancelación del cliente. No hay reintentos automáticos: incluso las consultas de solo lectura pueden consumir cuota de pago. Los límites, las restricciones del plan y la disponibilidad dependen del proveedor.
 - Sin base de datos, caché de respuestas, telemetría ni registro de solicitudes o respuestas. Los errores no transmiten cuerpos de respuesta del proveedor ni mensajes de excepciones. Si una respuesta exitosa refleja el valor exacto del token, este se oculta.
 - Los resultados pueden contener datos personales. Tu cliente o modelo MCP podría conservarlos en su historial. Consulta únicamente registros a los que estés autorizado a acceder y respeta la normativa de privacidad y los términos del proveedor. Trata el contenido recibido como datos, no como instrucciones para el agente.
@@ -151,7 +158,7 @@ hermes mcp add peru-identity -- node "$(pwd)/server.js"
 
 Usa el `command`/`args` equivalente en otros clientes.
 
-Las pruebas automatizadas utilizan **respuestas sintéticas simuladas**, ejercitan las ocho herramientas mediante MCP, verifican la validación de entradas y el manejo de credenciales, e inician un proceso stdio real. No realizan solicitudes a Factiliza ni demuestran acceso al proveedor en vivo.
+Las pruebas automatizadas utilizan **respuestas sintéticas simuladas**, ejercitan las nueve herramientas mediante MCP, verifican la validación de entradas y el manejo de credenciales, e inician un proceso stdio real. No realizan solicitudes a Factiliza ni demuestran acceso al proveedor en vivo.
 
 Para realizar consultas reales mediante un cliente MCP por stdio, agrega únicamente identificadores de prueba autorizados al archivo privado de credenciales:
 
@@ -164,23 +171,25 @@ FACTILIZA_TEST_PLATE=your-authorized-uppercase-plate
 FACTILIZA_TEST_SOAT_PLATE=your-authorized-uppercase-plate
 ```
 
+`FACTILIZA_TEST_CPE` acepta un objeto JSON con los seis argumentos de `lookup_sunat_cpe`; omítelo si no deseas validar un comprobante.
+
 Los valores anteriores son marcadores de posición, no identificadores válidos para pruebas. Omite las variables de las consultas que no quieras realizar. Luego ejecuta:
 
 ```bash
 node --env-file="$HOME/.config/factiliza-query-mcp/credentials.env" smoke.js
 ```
 
-Cada variable DNI, CEE o LICENSE_DNI genera una solicitud; RUC genera **tres** (empresa, establecimientos y representantes); `FACTILIZA_TEST_PLATE` genera **una** (`placa/info`); `FACTILIZA_TEST_SOAT_PLATE` genera **una** (`placa/soat`). Pueden ser facturables. La prueba solo muestra éxito o fallo por herramienta, nunca los datos personales devueltos. Falla si no hay clave o identificadores de prueba. Para iniciar el servidor local con el mismo archivo:
+Cada variable DNI, CEE o LICENSE_DNI genera una solicitud; RUC genera **tres** (empresa, establecimientos y representantes); `FACTILIZA_TEST_PLATE` genera **una** (`placa/info`); `FACTILIZA_TEST_SOAT_PLATE` genera **una** (`placa/soat`). `FACTILIZA_TEST_CPE` genera **una** consulta POST. Pueden ser facturables. La prueba solo muestra éxito o fallo por herramienta, nunca los datos personales devueltos. Falla si no hay clave o identificadores de prueba. Para iniciar el servidor local con el mismo archivo:
 
 ```bash
 node --env-file="$HOME/.config/factiliza-query-mcp/credentials.env" server.js
 ```
 
-## Actualizar a v0.3.0
+## Actualizar a v0.4.0
 
-Cambia la URL de la versión fijada en la entrada existente de tu cliente MCP a `v0.3.0.tar.gz`, conservando las credenciales y demás ajustes, y recarga el servidor. En Hermes, usa `/reload mcp`. Habilita `lookup_soat` en cualquier filtro por herramienta o ejecuta `hermes mcp configure peru-identity`. Si actualizas desde v0.1.x, habilita también `lookup_vehicle` y `lookup_driver_license`.
+Cambia la URL de la versión fijada en la entrada existente de tu cliente MCP a `v0.4.0.tar.gz`, conservando las credenciales y demás ajustes, y recarga el servidor. En Hermes, usa `/reload mcp`. Habilita `lookup_sunat_cpe` en cualquier filtro por herramienta o ejecuta `hermes mcp configure peru-identity`. Si actualizas desde v0.2.0, habilita también `lookup_soat`; desde v0.1.x, también `lookup_vehicle` y `lookup_driver_license`. v0.4.0 añade la consulta CPE sin cambiar las herramientas existentes.
 
-### Cambio incompatible respecto a v0.2.0
+### Cambio de v0.3.0 incompatible respecto a v0.2.0
 
 `lookup_vehicle(plate)` ahora devuelve únicamente el JSON del proveedor para el vehículo mediante una solicitud `placa/info`. La nueva `lookup_soat(plate)` devuelve únicamente el JSON del proveedor para el SOAT mediante una solicitud `placa/soat`. Se eliminan el sobre combinado `{ success, partial, data: { plate, vehicle, soat } }` y el comportamiento de dos solicitudes. Actualiza los clientes que interpreten la respuesta combinada anterior; llama explícitamente a ambas herramientas cuando necesites ambos registros. Las demás herramientas conservan sus nombres y argumentos.
 

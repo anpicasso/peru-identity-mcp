@@ -13,9 +13,19 @@ const checks = [
   ["lookup_driver_license", "dni", process.env.FACTILIZA_TEST_LICENSE_DNI],
   ["lookup_vehicle", "plate", process.env.FACTILIZA_TEST_PLATE],
   ["lookup_soat", "plate", process.env.FACTILIZA_TEST_SOAT_PLATE],
-].filter(([, , value]) => value !== undefined);
+].filter(([, , value]) => value !== undefined).map(([name, field, value]) => [name, { [field]: value }]);
+if (process.env.FACTILIZA_TEST_CPE !== undefined) {
+  try {
+    const input = JSON.parse(process.env.FACTILIZA_TEST_CPE);
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Expected object");
+    checks.push(["lookup_sunat_cpe", input]);
+  } catch {
+    console.error("FACTILIZA_TEST_CPE must be a JSON object of CPE tool arguments. No requests made.");
+    process.exit(1);
+  }
+}
 if (!process.env.FACTILIZA_API_KEY || checks.length === 0) {
-  console.error("Set FACTILIZA_API_KEY and at least one authorized FACTILIZA_TEST_DNI, FACTILIZA_TEST_RUC, FACTILIZA_TEST_CEE, FACTILIZA_TEST_LICENSE_DNI, FACTILIZA_TEST_PLATE, or FACTILIZA_TEST_SOAT_PLATE. No requests made.");
+  console.error("Set FACTILIZA_API_KEY and at least one authorized FACTILIZA_TEST_DNI, FACTILIZA_TEST_RUC, FACTILIZA_TEST_CEE, FACTILIZA_TEST_LICENSE_DNI, FACTILIZA_TEST_PLATE, FACTILIZA_TEST_SOAT_PLATE, or FACTILIZA_TEST_CPE. No requests made.");
   process.exitCode = 1;
 } else {
   const client = new Client({ name: "factiliza-live-check", version: "1.0.0" });
@@ -26,9 +36,9 @@ if (!process.env.FACTILIZA_API_KEY || checks.length === 0) {
       env: { FACTILIZA_API_KEY: process.env.FACTILIZA_API_KEY },
       stderr: "pipe",
     }));
-    assert.equal((await client.listTools()).tools.length, 8);
-    for (const [name, field, value] of checks) {
-      const result = await client.callTool({ name, arguments: { [field]: value } });
+    assert.equal((await client.listTools()).tools.length, 9);
+    for (const [name, args] of checks) {
+      const result = await client.callTool({ name, arguments: args });
       if (result.isError) {
         console.error(`${name}: FAILED (response suppressed to protect personal data).`);
         process.exitCode = 1;

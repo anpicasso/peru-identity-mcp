@@ -1,6 +1,6 @@
 {
   "name": "factiliza-query-mcp",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Read-only MCP server for identity and related records in Peru. Currently powered by Factiliza.",
   "type": "module",
   "bin": { "factiliza-query-mcp": "server.js" },

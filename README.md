@@ -2,7 +2,7 @@
 
 # Peru Identity MCP
 
-A small, read-only [Model Context Protocol](https://modelcontextprotocol.io/) server for identity lookups in Peru: DNI, RUC, and foreign resident cards, plus business establishments, legal representatives, vehicles, SOAT insurance, and driver licenses.
+A small, read-only [Model Context Protocol](https://modelcontextprotocol.io/) server for identity lookups in Peru: DNI, RUC, and foreign resident cards, plus business establishments, legal representatives, vehicles, SOAT insurance, driver licenses, and electronic payment document (CPE) validation.
 
 ## Current provider
 
@@ -10,7 +10,7 @@ The project is named for its purpose, not its provider. **The current implementa
 
 Factiliza is currently the **only implemented provider**; there is no provider selector or direct integration with RENIEC, SUNAT, Migraciones, or SUNARP. This project is unofficial and is not affiliated with those institutions or Factiliza.
 
-Scope: **only the eight tools below (eight GET endpoints)**. No invoicing, WhatsApp, SMS, or other provider services.
+Scope: **only the nine tools below (eight GET endpoints and one read-only POST endpoint)**. No document issuance/cancellation, WhatsApp, SMS, or other provider services.
 
 ## Tools
 
@@ -22,6 +22,7 @@ Scope: **only the eight tools below (eight GET endpoints)**. No invoicing, Whats
 - `lookup_vehicle(plate)` — vehicle details by plate, with one provider request. [Vehicle documentation](https://docs.factiliza.com/api-consulta/endpoint/placa).
 - `lookup_soat(plate)` — SOAT mandatory traffic insurance by plate, with one provider request. [SOAT documentation](https://docs.factiliza.com/api-consulta/endpoint/soat).
 - `lookup_driver_license(dni)` — driver's license details by 8-digit DNI. [Provider documentation](https://docs.factiliza.com/api-consulta/endpoint/licencia-conducir).
+- `lookup_sunat_cpe(issuer_ruc, document_type, series, number, issue_date, total)` — SUNAT electronic payment document validation (see below).
 
 Pass document numbers as **strings**, preserving leading zeros: DNI requires 8 ASCII digits; RUC requires 11. Factiliza does not document a CEE length constraint; this server accepts 1–20 ASCII digits as a bounded input policy, not a claim about valid card lengths. It never trims, pads, or silently repairs identifiers. Format checks do not establish that a document exists.
 
@@ -32,6 +33,12 @@ Tool names, descriptions, and configuration are in English. Project documentatio
 `lookup_vehicle` and `lookup_soat` both accept the same plate syntax: 1–12 uppercase ASCII letters/digits with at most one internal hyphen. This is a bounded input policy because the provider documents a string but no exact plate format. The value is not trimmed, uppercased, or otherwise repaired.
 
 Each tool makes exactly **one** provider request — `placa/info` for the vehicle and `placa/soat` for SOAT — and returns that provider's original JSON directly. There is no combined envelope, no `partial` field, and no cross-tool data. Each call may be billable, so do not retry blindly. A provider error becomes an MCP tool error.
+
+### SUNAT CPE validation
+
+`lookup_sunat_cpe(issuer_ruc, document_type, series, number, issue_date, total)` validates an electronic payment document with **one** `POST /sunat/cpe` query; it does not issue or cancel documents. [Provider documentation](https://docs.factiliza.com/api-consulta/endpoint/sunat-cpe).
+
+All arguments are strings: 11-digit issuer RUC; two-digit SUNAT type (`01` invoice, `03` sales receipt); four uppercase letters/digits for the series; positive 1–8 digit document number; real `dd/mm/yyyy` date; nonnegative amount of up to 18 characters and two decimal places, without currency symbols or separators. These are bounded input policies, not a catalog of provider-supported document types. Values are never repaired and money is never converted to floating point. English argument names map to Factiliza's fields while preserving values exactly. A non-accepted document is still a query result, not necessarily an HTTP/MCP error: inspect `comprobante_estado_codigo` and `comprobante_estado_descripcion`.
 
 ## Repository rename and compatibility
 
@@ -63,7 +70,7 @@ Create its parent directory with mode `700` and the file with mode `600` before 
 ## Run with npx
 
 ```bash
-npx -y https://github.com/anpicasso/peru-identity-mcp/archive/v0.3.0.tar.gz
+npx -y https://github.com/anpicasso/peru-identity-mcp/archive/v0.4.0.tar.gz
 ```
 
 This installs the tagged GitHub source through npm; **an npm registry publication is not required**. The process speaks MCP over stdio, so waiting silently for a client is normal. Do not type natural-language requests directly into its stdin. The first installation requires network access. Review the repository before running downloaded code.
@@ -73,10 +80,10 @@ This installs the tagged GitHub source through npm; **an npm registry publicatio
 With the private credentials file above, install using `npx` directly from PATH:
 
 ```bash
-hermes mcp add peru-identity -- npx -y https://github.com/anpicasso/peru-identity-mcp/archive/v0.3.0.tar.gz
+hermes mcp add peru-identity -- npx -y https://github.com/anpicasso/peru-identity-mcp/archive/v0.4.0.tar.gz
 ```
 
-Accept enabling the eight tools included in v0.3.0, then run `/reload mcp` in Hermes. `hermes mcp test peru-identity` checks discovery. If your npm policy blocks remote tarballs, use the scoped `--allow-remote=root` option described under troubleshooting.
+Accept enabling the nine tools included in v0.4.0, then run `/reload mcp` in Hermes. `hermes mcp test peru-identity` checks discovery. If your npm policy blocks remote tarballs, use the scoped `--allow-remote=root` option described under troubleshooting.
 
 Alternatively, to forward a key from Hermes's own environment, merge this entry into `~/.hermes/config.yaml` (or your active profile's configuration):
 
@@ -86,7 +93,7 @@ mcp_servers:
     command: npx
     args:
       - "-y"
-      - "--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.3.0.tar.gz"
+      - "--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.4.0.tar.gz"
       - "factiliza-query-mcp"
     env:
       FACTILIZA_API_KEY: "${FACTILIZA_API_KEY}"
@@ -103,7 +110,7 @@ Add this to `~/.codex/config.toml`:
 ```toml
 [mcp_servers.peru-identity]
 command = "npx"
-args = ["-y", "--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.3.0.tar.gz", "factiliza-query-mcp"]
+args = ["-y", "--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.4.0.tar.gz", "factiliza-query-mcp"]
 env_vars = ["FACTILIZA_API_KEY"]
 ```
 
@@ -116,7 +123,7 @@ Official reference: [Codex MCP](https://developers.openai.com/codex/mcp).
 Register a user-scoped server with a literal environment-variable reference (the single quotes prevent your shell from expanding it into the stored configuration):
 
 ```bash
-claude mcp add-json --scope user peru-identity '{"type":"stdio","command":"npx","args":["-y","--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.3.0.tar.gz","factiliza-query-mcp"],"env":{"FACTILIZA_API_KEY":"${FACTILIZA_API_KEY}"}}'
+claude mcp add-json --scope user peru-identity '{"type":"stdio","command":"npx","args":["-y","--package=https://github.com/anpicasso/peru-identity-mcp/archive/refs/tags/v0.4.0.tar.gz","factiliza-query-mcp"],"env":{"FACTILIZA_API_KEY":"${FACTILIZA_API_KEY}"}}'
 ```
 
 Start Claude Code with `FACTILIZA_API_KEY` exported, then use `/mcp` to check the server. `claude mcp get peru-identity` inspects its registration. The stored configuration contains a variable reference, not the secret itself.
@@ -126,7 +133,7 @@ Official reference: [Claude Code MCP](https://code.claude.com/docs/en/mcp).
 ## Security and privacy
 
 - **Local stdio only.** There is no HTTP listener or remote MCP endpoint. Local stdio credentials come from the process environment or the private credentials file; no OAuth server is needed. Factiliza's bearer token authenticates the outbound provider request, not an MCP client. A remote deployment would require a separate MCP authorization design; do not expose this process directly over a network.
-- **One fixed destination:** `https://api.factiliza.com/v1`. Only the eight hard-coded GET routes are available. The API key is sent in the `Authorization: Bearer <token>` header, never in URLs or tool arguments. Redirects are rejected.
+- **One fixed destination:** `https://api.factiliza.com/v1`. Only the eight hard-coded GET routes and the `sunat/cpe` POST route are available. The API key is sent in the `Authorization: Bearer <token>` header, never in URLs or tool arguments. Redirects are rejected.
 - Requests time out after 20 seconds and honor client cancellation. No automatic retries: even read-only queries may consume paid quota. Rate limits, plan restrictions, and availability remain the provider's responsibility.
 - No database, response cache, telemetry, or request/response logging. Errors do not forward upstream bodies or exception messages. Exact token values reflected in successful responses are redacted.
 - Successful results can contain personal data. Your MCP client/model may retain that data in its own history. Query only records you are authorized to access and follow applicable privacy law and provider terms. Treat returned content as data, not agent instructions.
@@ -151,7 +158,7 @@ hermes mcp add peru-identity -- node "$(pwd)/server.js"
 
 Use the equivalent `command`/`args` in other clients.
 
-The automated checks use **synthetic mocked responses**, exercise all eight tools over MCP, verify input validation and credential handling, and start a real stdio process. They make no Factiliza requests and do not prove live provider access.
+The automated checks use **synthetic mocked responses**, exercise all nine tools over MCP, verify input validation and credential handling, and start a real stdio process. They make no Factiliza requests and do not prove live provider access.
 
 To make live calls through a real MCP stdio client, add only authorized test identifiers to the private credentials file:
 
@@ -164,23 +171,25 @@ FACTILIZA_TEST_PLATE=your-authorized-uppercase-plate
 FACTILIZA_TEST_SOAT_PLATE=your-authorized-uppercase-plate
 ```
 
+`FACTILIZA_TEST_CPE` accepts a JSON object containing all six `lookup_sunat_cpe` arguments; omit it when no CPE check is wanted.
+
 The strings above are placeholders, not valid test identifiers. Omit variables for checks you do not want to run. Then:
 
 ```bash
 node --env-file="$HOME/.config/factiliza-query-mcp/credentials.env" smoke.js
 ```
 
-A DNI, CEE, or LICENSE_DNI variable triggers one request each; a RUC variable triggers **three** requests (business, establishments, representatives); `FACTILIZA_TEST_PLATE` triggers **one** request (`placa/info`); `FACTILIZA_TEST_SOAT_PLATE` triggers **one** request (`placa/soat`). These may be billable. The check prints only per-tool success/failure, never returned personal data. It fails without a key or test identifiers. To start the local server with the same file:
+A DNI, CEE, or LICENSE_DNI variable triggers one request each; a RUC variable triggers **three** requests (business, establishments, representatives); `FACTILIZA_TEST_PLATE` triggers **one** request (`placa/info`); `FACTILIZA_TEST_SOAT_PLATE` triggers **one** request (`placa/soat`). `FACTILIZA_TEST_CPE` triggers **one** POST query. These may be billable. The check prints only per-tool success/failure, never returned personal data. It fails without a key or test identifiers. To start the local server with the same file:
 
 ```bash
 node --env-file="$HOME/.config/factiliza-query-mcp/credentials.env" server.js
 ```
 
-## Updating to v0.3.0
+## Updating to v0.4.0
 
-Change the pinned package URL in your MCP client's existing entry to `v0.3.0.tar.gz`, preserving credentials and other settings, then reload the server. In Hermes, use `/reload mcp`. Enable `lookup_soat` in any per-tool filter (or run `hermes mcp configure peru-identity`). When upgrading from v0.1.x, also enable `lookup_vehicle` and `lookup_driver_license`.
+Change the pinned package URL in your MCP client's existing entry to `v0.4.0.tar.gz`, preserving credentials and other settings, then reload the server. In Hermes, use `/reload mcp`. Enable `lookup_sunat_cpe` in any per-tool filter (or run `hermes mcp configure peru-identity`). When upgrading from v0.2.0, also enable `lookup_soat`; from v0.1.x, also enable `lookup_vehicle` and `lookup_driver_license`. v0.4.0 adds CPE validation without changing existing tools.
 
-### Breaking change from v0.2.0
+### v0.3.0 breaking change from v0.2.0
 
 `lookup_vehicle(plate)` now returns only the vehicle provider JSON from one `placa/info` request. The new `lookup_soat(plate)` returns only the SOAT provider JSON from one `placa/soat` request. The combined `{ success, partial, data: { plate, vehicle, soat } }` envelope and two-request behavior are removed. Update clients that parse the old combined response; call both tools explicitly when you need both records. Other tools retain their existing names and arguments.
 

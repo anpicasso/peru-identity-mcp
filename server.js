@@ -24,18 +24,20 @@ export function createServer(apiKey, request = fetch) {
   if (typeof apiKey !== "string" || !/^[A-Za-z0-9._~+/-]+=*$/.test(apiKey)) {
     throw new Error("Set FACTILIZA_API_KEY to a valid bare bearer token (without the Bearer prefix).");
   }
-  const server = new McpServer({ name: "factiliza-query-mcp", version: "0.3.0" });
+  const server = new McpServer({ name: "factiliza-query-mcp", version: "0.4.0" });
   const result = (data) => {
     // Preserve upstream fields; never return a reflected credential, even on success.
     const text = JSON.stringify(data).replaceAll(apiKey, "[REDACTED]");
     return { isError: false, content: [{ type: "text", text }], structuredContent: JSON.parse(text) };
   };
-  async function query(path, identifier, signal) {
+  async function query(path, signal, body) {
     try {
       // ponytail: fixed HTTPS origin, no redirects or retries; avoid credential leaks and duplicate charges.
-      const response = await request(`https://api.factiliza.com/v1/${path}/${identifier}`, {
-        method: "GET",
-        headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+      const response = await request(`https://api.factiliza.com/v1/${path}`, {
+        method: body ? "POST" : "GET",
+        headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json",
+          ...(body && { "Content-Type": "application/json" }) },
+        ...(body && { body: JSON.stringify(body) }),
         redirect: "error",
         signal: AbortSignal.any([AbortSignal.timeout(20_000), signal]),
       });
@@ -73,7 +75,7 @@ export function createServer(apiKey, request = fetch) {
     }, async (input, extra) => {
       const parsed = schema.safeParse(input);
       if (!parsed.success) return failure("Invalid document number or unexpected arguments.");
-      return query(path, parsed.data[field], extra.signal);
+      return query(`${path}/${parsed.data[field]}`, extra.signal);
     });
   }
   // ponytail: bounded plate syntax, not a registry of plate formats; preserve the supplied value exactly.
@@ -93,9 +95,35 @@ export function createServer(apiKey, request = fetch) {
     }, async (input, extra) => {
       const parsed = vehicleSchema.safeParse(input);
       if (!parsed.success) return failure("Invalid vehicle plate or unexpected arguments.");
-      return query(path, parsed.data.plate, extra.signal);
+      return query(`${path}/${parsed.data.plate}`, extra.signal);
     });
   }
+  // ponytail: bounded CPE syntax, not a catalog of provider-supported document types.
+  const cpeSchema = z.object({
+    issuer_ruc: z.string().regex(/^[0-9]{11}$/).describe("Issuer RUC, exactly 11 ASCII digits."),
+    document_type: z.string().regex(/^[0-9]{2}$/).describe("SUNAT document code, e.g. 01 invoice or 03 sales receipt."),
+    series: z.string().regex(/^[A-Z0-9]{4}$/).describe("Four-character document series; preserve exactly."),
+    number: z.string().regex(/^[0-9]{1,8}$/).refine((value) => /[1-9]/.test(value))
+      .describe("Positive document number, 1–8 digits; preserve leading zeros."),
+    issue_date: z.string().regex(/^[0-9]{2}\/[0-9]{2}\/[0-9]{4}$/)
+      .refine((value) => !value.endsWith("/0000") && z.iso.date().safeParse(value.split("/").reverse().join("-")).success)
+      .describe("Actual calendar date in dd/mm/yyyy format."),
+    total: z.string().max(18).regex(/^[0-9]+(?:\.[0-9]{1,2})?$/)
+      .describe("Nonnegative amount as a decimal string, at most two decimal places. No currency symbol or separators."),
+  }).strict();
+  server.registerTool("lookup_sunat_cpe", {
+    description: "Validate a Peruvian electronic payment document (SUNAT CPE). Read-only: does not issue or cancel documents. Makes one POST that may consume paid quota. Only query authorized records.",
+    inputSchema: cpeSchema,
+    annotations,
+  }, async (input, extra) => {
+    const parsed = cpeSchema.safeParse(input);
+    if (!parsed.success) return failure("Invalid CPE fields or unexpected arguments.");
+    const { issuer_ruc, document_type, series, number, issue_date, total } = parsed.data;
+    return query("sunat/cpe", extra.signal, {
+      ruc_emisor: issuer_ruc, codigo_tipo_documento: document_type,
+      serie_documento: series, numero_documento: number, fecha_emision: issue_date, total,
+    });
+  });
   return server;
 }
 

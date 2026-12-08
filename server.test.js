@@ -32,7 +32,7 @@ async function connect(t, request) {
   return client;
 }
 
-test("all eight tools: discovery, bearer header, exact routes, and JSON results", async (t) => {
+test("eight GET tools: discovery, bearer header, exact routes, and JSON results", async (t) => {
   const calls = [];
   const body = { status: 200, success: true, data: { synthetic: true } };
   const client = await connect(t, async (url, options) => {
@@ -45,7 +45,7 @@ test("all eight tools: discovery, bearer header, exact routes, and JSON results"
     return Response.json(body);
   });
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((tool) => tool.name).sort(), cases.map(([name]) => name).sort());
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), [...cases.map(([name]) => name), "lookup_sunat_cpe"].sort());
   for (const tool of tools) {
     assert.equal(tool.annotations.readOnlyHint, true);
     assert.equal(tool.annotations.destructiveHint, false);
@@ -60,6 +60,80 @@ test("all eight tools: discovery, bearer header, exact routes, and JSON results"
     assert.equal(calls.at(-1), `https://api.factiliza.com/v1/${path}/${number}`);
   }
   assert.equal(calls.length, 8);
+});
+
+const cpeInput = {
+  issuer_ruc: "20000000001", document_type: "03", series: "B001",
+  number: "00000001", issue_date: "29/02/2024", total: "10.50",
+};
+
+test("CPE preserves exact POST fields, responses, and safe single-request failures", async (t) => {
+  const calls = [];
+  let respond = () => Response.json({ status: 200, data: { comprobante_estado_descripcion: "ACEPTADO", reflected: token } });
+  const client = await connect(t, async (url, options) => {
+    calls.push({ url, options });
+    return respond();
+  });
+  const result = await client.callTool({ name: "lookup_sunat_cpe", arguments: cpeInput });
+  assert.equal(result.isError, false);
+  assert.deepEqual(result.structuredContent, { status: 200, data: { comprobante_estado_descripcion: "ACEPTADO", reflected: "[REDACTED]" } });
+  assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+  assert.equal(calls.length, 1);
+  for (const next of [
+    ...[400, 401, 403, 429, 500, 302].map((status) => () => new Response(token, { status })),
+    () => Response.json({ success: false, message: token }),
+    () => Response.json({ status: 400, message: token }),
+    () => Response.json(null), () => Response.json([]), () => new Response(token),
+    () => { throw new DOMException(token, "TimeoutError"); },
+    () => { throw new DOMException(token, "AbortError"); },
+  ]) {
+    respond = next;
+    const before = calls.length;
+    const failure = await client.callTool({ name: "lookup_sunat_cpe", arguments: cpeInput });
+    assert.equal(failure.isError, true);
+    assert.equal(JSON.stringify(failure).includes(token), false);
+    assert.equal(calls.length, before + 1);
+  }
+  // Check outside the request callback so production error handling cannot swallow assertions.
+  for (const { url, options } of calls) {
+    assert.equal(url, "https://api.factiliza.com/v1/sunat/cpe");
+    assert.equal(options.method, "POST");
+    assert.equal(options.headers.Authorization, `Bearer ${token}`);
+    assert.equal(options.headers.Accept, "application/json");
+    assert.equal(options.headers["Content-Type"], "application/json");
+    assert.equal(options.redirect, "error");
+    assert.ok(options.signal instanceof AbortSignal);
+    assert.deepEqual(JSON.parse(options.body), {
+      ruc_emisor: cpeInput.issuer_ruc, codigo_tipo_documento: "03", serie_documento: "B001",
+      numero_documento: "00000001", fecha_emision: "29/02/2024", total: "10.50",
+    });
+  }
+});
+
+test("CPE rejects malformed identifiers, dates, amounts, and extra/missing fields before billing", async (t) => {
+  let calls = 0;
+  const client = await connect(t, async () => { calls++; return Response.json({ status: 200 }); });
+  for (const [field, values] of Object.entries({
+    issuer_ruc: ["2000000000", " 20000000001", "２０００００００００１", 20000000001],
+    document_type: ["3", "003", " 03", 3],
+    series: ["b001", "B01", "B0001", " B01", "../x"],
+    number: ["0", "000", "123456789", "-1", "1.0", 1],
+    issue_date: ["01/01/0000", "29/02/2025", "29/02/1900", "31/04/2026", "00/12/2026", "01/13/2026", "7/12/2026", "2026-12-07", "07/12/2026 "],
+    total: ["-1", "10.501", "1e1", "NaN", "Infinity", "10,50", "S/10.50", "10.50 ", "1".repeat(19), 10.50],
+  })) {
+    for (const value of ["", null, ...values]) {
+      assert.equal((await client.callTool({ name: "lookup_sunat_cpe", arguments: { ...cpeInput, [field]: value } })).isError, true);
+    }
+    const missing = { ...cpeInput };
+    delete missing[field];
+    assert.equal((await client.callTool({ name: "lookup_sunat_cpe", arguments: missing })).isError, true);
+  }
+  assert.equal((await client.callTool({ name: "lookup_sunat_cpe", arguments: { ...cpeInput, extra: true } })).isError, true);
+  assert.equal(calls, 0);
+  for (const issue_date of ["29/02/2000", "07/12/2026"]) {
+    assert.equal((await client.callTool({ name: "lookup_sunat_cpe", arguments: { ...cpeInput, issue_date, total: "0.00" } })).isError, false);
+  }
+  assert.equal(calls, 2);
 });
 
 test("invalid input is rejected before any request, without normalization", async (t) => {
@@ -169,11 +243,11 @@ test("credentials are required; actual stdio process initializes and lists tools
   await fileClient.connect(new StdioClientTransport({
     command: process.execPath, args: ["server.js"], env, stderr: "pipe",
   }));
-  assert.equal((await fileClient.listTools()).tools.length, 8);
+  assert.equal((await fileClient.listTools()).tools.length, 9);
   const client = new Client({ name: "stdio-test", version: "1.0.0" });
   t.after(() => client.close());
   await client.connect(new StdioClientTransport({
     command: process.execPath, args: ["server.js"], env: { FACTILIZA_API_KEY: token }, stderr: "pipe",
   }));
-  assert.equal((await client.listTools()).tools.length, 8);
+  assert.equal((await client.listTools()).tools.length, 9);
 });
